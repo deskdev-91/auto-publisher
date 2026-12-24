@@ -293,9 +293,13 @@ function tickCountdown() {
   const el = $('countdown');
   if (!state.nextAt) { el.textContent = '下次检查：--'; return; }
   const left = Math.max(0, state.nextAt - Date.now());
-  const m = Math.floor(left / 60000);
+  const h = Math.floor(left / 3600000);
+  const m = Math.floor((left % 3600000) / 60000);
   const s = Math.floor((left % 60000) / 1000);
-  el.textContent = '下次检查：' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+  const txt = h > 0
+    ? h + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0')
+    : String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+  el.textContent = '下次检查：' + txt;
 }
 setInterval(tickCountdown, 1000);
 
