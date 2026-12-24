@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>自动发布器</title>
+<link rel="stylesheet" href="./assets/style.css">
+</head>
+<body>
+  <div class="titlebar" id="titlebar">
+    <div class="brand"><span class="dot"></span>自动发布器 <small>改完自检 · 自动上传</small></div>
+    <div class="tb-spacer"></div>
+    <div class="tb-item" id="countdown">下次检查：--</div>
+    <select class="mini" id="interval">
+      <option value="3">每 3 分钟</option>
+      <option value="5" selected>每 5 分钟</option>
+      <option value="10">每 10 分钟</option>
+      <option value="15">每 15 分钟</option>
+      <option value="30">每 30 分钟</option>
+      <option value="60">每 60 分钟</option>
+    </select>
+    <button class="tb-btn primary" id="btn-run-all">立即检查</button>
+    <button class="tb-btn" id="btn-settings">设置</button>
+    <div class="winbtns">
+      <button class="winbtn" id="win-min" title="最小化到托盘">—</button>
+      <button class="winbtn" id="win-max" title="最大化">▢</button>
+      <button class="winbtn close" id="win-close" title="退出">✕</button>
+    </div>
+  </div>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="side-head">
+        <h2>项目</h2>
+        <button class="add" id="btn-add" title="添加项目">＋</button>
+      </div>
+      <div class="plist" id="plist"></div>
+      <div class="side-foot">
+        <span id="sum">0 个项目</span>
+        <span id="sum2"></span>
+      </div>
+    </aside>
+
+    <main class="main" id="main">
+      <div class="empty" id="empty">
+        <div class="box">
+          <h2>还没有项目</h2>
+          <p>把本机的 git 项目加进来，它就会按间隔检查改动：<br>先自检有没有错误，通过后自动提交、推送，按需发 Release 挂安装包。</p>
+          <div class="empty-actions">
+            <button class="btn primary" id="btn-seed">一键导入已知的 5 个 App</button>
+            <button class="btn" id="btn-add2">手动添加项目</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="detail" style="display:none;flex:1;display:none;flex-direction:column;min-height:0">
+        <div class="detail">
+          <div class="card">
+            <div class="dhead">
+              <div style="min-width:0;flex:1">
+                <h1 id="d-name">—</h1>
+                <div class="path" id="d-path">—</div>
+              </div>
+              <div class="pill" id="d-pill">空闲</div>
+            </div>
+            <div class="kv">
+              <div><div class="k">发布方式</div><div class="v" id="d-mode">—</div></div>
+              <div><div class="k" id="d-check-k">检查命令</div><div class="v mono" id="d-check">—</div></div>
+              <div><div class="k" id="d-build-k">构建命令</div><div class="v mono" id="d-build">—</div></div>
+              <div><div class="k">GitHub 仓库</div><div class="v mono" id="d-gh">—</div></div>
+            </div>
+            <div class="actions">
+              <button class="btn primary" id="d-run">立即检查这个项目</button>
+              <button class="btn" id="d-open">打开文件夹</button>
+              <button class="btn" id="d-edit">编辑</button>
+              <button class="btn danger" id="d-del">删除</button>
+            </div>
+          </div>
+        </div>
+        <div class="logwrap">
+          <div class="logcard">
+            <div class="loghead">
+              <span>运行日志</span>
+              <span class="spacer"></span>
+              <button class="btn" id="btn-clear" style="height:24px;padding:0 10px;font-size:11.5px">清空</button>
+            </div>
+            <div class="logbody" id="log"></div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- 项目编辑 -->
+  <div class="mask" id="mask-proj">
+    <div class="modal">
+      <h3 id="pm-title">添加项目</h3>
+      <div class="hint">项目必须是本机已有的 git 仓库；上传用本机 git 凭据，不需要填密码。</div>
+      <div class="field"><label>项目名称</label><input type="text" id="f-name" placeholder="例如：天气 · Weather"></div>
+      <div class="field">
+        <label>项目文件夹（git 仓库根目录）</label>
+        <div class="row"><input type="text" id="f-path" placeholder="D:\某项目"><button class="pick" id="f-path-pick">选择</button></div>
+      </div>
+      <div class="field">
+        <label>发布方式</label>
+        <select id="f-mode">
+          <option value="push">只提交推送源码</option>
+          <option value="release">提交推送 + 发 GitHub Release（挂安装包）</option>
+          <option value="script">跑项目自己的脚本</option>
+        </select>
+      </div>
+      <div id="box-generic">
+        <div class="field"><label>检查命令（可选，出错就中止，非 0 视为失败）</label><input type="text" id="f-check" placeholder="例如：node --check src\app.js"></div>
+        <div class="field"><label>构建命令（可选，发版前先跑）</label><input type="text" id="f-build" placeholder="例如：npm run build"></div>
+      </div>
+      <div id="box-script" style="display:none">
+        <div class="field">
+          <label>项目脚本（会被追加 -Auto 参数执行）</label>
+          <div class="row"><input type="text" id="f-script" placeholder="D:\某项目\auto-publish.ps1"><button class="pick" id="f-script-pick">选择</button></div>
+        </div>
+      </div>
+      <div id="box-release" style="display:none">
+        <div class="field">
+          <label>要上传的安装包（文件夹会自动压成 zip，文件则原样上传）</label>
+          <div class="row"><input type="text" id="f-artifact" placeholder="D:\某项目\dist"><button class="pick" id="f-artifact-pick">选择</button></div>
+        </div>
+        <div class="field">
+          <label>资产文件名模板</label>
+          <input type="text" id="f-asset" placeholder="App-v{ver}.zip">
+          <div class="tip">{ver} 会替换成 README 里最新的版本号（**v1.2.3** 这种写法）。</div>
+        </div>
+        <div class="field"><label>GitHub 仓库（owner/repo）</label><input type="text" id="f-gh" placeholder="deskdev-91/weather-app"></div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" id="pm-cancel">取消</button>
+        <button class="btn primary" id="pm-save">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 设置 -->
+  <div class="mask" id="mask-set">
+    <div class="modal" style="width:470px">
+      <h3>设置</h3>
+      <div class="hint">所有配置都存在程序目录下的 data\projects.json，换机器拷走即可。</div>
+      <div class="field"><label>检查间隔</label>
+        <select id="s-interval">
+          <option value="3">每 3 分钟</option>
+          <option value="5">每 5 分钟</option>
+          <option value="10">每 10 分钟</option>
+          <option value="15">每 15 分钟</option>
+          <option value="30">每 30 分钟</option>
+          <option value="60">每 60 分钟</option>
+        </select>
+        <div class="tip">改动没写完时会自动跳过（60 秒安静期），不会把半成品传上去。</div>
+      </div>
+      <div class="field"><label>开机自启</label>
+        <div class="switch" id="s-autostart"><span class="track"><i></i></span><span>登录 Windows 后自动在托盘运行</span></div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" id="set-close">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <script type="module" src="./assets/app.js?v=1"></script>
+</body>
+</html>
