@@ -11,14 +11,7 @@
     <div class="brand"><span class="dot"></span>自动发布器 <small>改完自检 · 自动上传</small></div>
     <div class="tb-spacer"></div>
     <div class="tb-item" id="countdown">下次检查：--</div>
-    <select class="mini" id="interval">
-      <option value="3">每 3 分钟</option>
-      <option value="5" selected>每 5 分钟</option>
-      <option value="10">每 10 分钟</option>
-      <option value="15">每 15 分钟</option>
-      <option value="30">每 30 分钟</option>
-      <option value="60">每 60 分钟</option>
-    </select>
+    <button class="tb-btn mini" id="btn-interval" title="点这里调检查间隔">每 5 分钟</button>
     <button class="tb-btn primary" id="btn-run-all">立即检查</button>
     <button class="tb-btn" id="btn-settings">设置</button>
     <div class="winbtns">
@@ -143,16 +136,18 @@
     <div class="modal" style="width:470px">
       <h3>设置</h3>
       <div class="hint">所有配置都存在程序目录下的 data\projects.json，换机器拷走即可。</div>
-      <div class="field"><label>检查间隔</label>
-        <select id="s-interval">
-          <option value="3">每 3 分钟</option>
-          <option value="5">每 5 分钟</option>
-          <option value="10">每 10 分钟</option>
-          <option value="15">每 15 分钟</option>
-          <option value="30">每 30 分钟</option>
-          <option value="60">每 60 分钟</option>
-        </select>
-        <div class="tip">改动没写完时会自动跳过（60 秒安静期），不会把半成品传上去。</div>
+      <div class="field"><label>检查间隔 <b id="s-interval-val" class="ival">5 分钟</b></label>
+        <input type="range" id="s-interval" min="1" max="300" step="1" value="5">
+        <div class="presets" id="s-presets">
+          <button type="button" data-min="1">1 分钟</button>
+          <button type="button" data-min="5">5 分钟</button>
+          <button type="button" data-min="15">15 分钟</button>
+          <button type="button" data-min="30">30 分钟</button>
+          <button type="button" data-min="60">1 小时</button>
+          <button type="button" data-min="180">3 小时</button>
+          <button type="button" data-min="300">5 小时</button>
+        </div>
+        <div class="tip">滑动杆 1 分钟 ～ 5 小时，松手即生效；改动没写完时会自动跳过（60 秒安静期），不会把半成品传上去。</div>
       </div>
       <div class="field"><label>开机自启</label>
         <div class="switch" id="s-autostart"><span class="track"><i></i></span><span>登录 Windows 后自动在托盘运行</span></div>

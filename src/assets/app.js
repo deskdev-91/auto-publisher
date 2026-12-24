@@ -94,8 +94,8 @@ async function loadConfig() {
     p.log = [];
   }
   if (state.projects.length) state.currentId = state.projects[0].id;
-  $('interval').value = String(state.settings.interval || 5);
-  $('s-interval').value = String(state.settings.interval || 5);
+  $('btn-interval').textContent = '每 ' + fmtInterval(state.settings.interval || 5);
+  syncIntervalUI(state.settings.interval || 5);
   await pub.SetInterval(Number(state.settings.interval || 5));
   const auto = await pub.GetAutoStart();
   $('s-autostart').classList.toggle('on', !!auto);
@@ -277,7 +277,7 @@ async function runAll(forced) {
 window.onReady = async function () {
   await loadConfig();
   renderList(); renderDetail(); renderLog();
-  pushLog(null, '启动完成 · 每 ' + (state.settings.interval || 5) + ' 分钟检查一次', 'ok');
+  pushLog(null, '启动完成 · 每 ' + fmtInterval(state.settings.interval || 5) + '检查一次', 'ok');
 };
 
 window.onTick = async function (forced) {
@@ -314,8 +314,15 @@ function bind() {
   $('btn-add2').onclick = () => openProject(null);
   $('btn-settings').onclick = () => { $('mask-set').classList.add('on'); };
   $('set-close').onclick = () => $('mask-set').classList.remove('on');
-  $('interval').onchange = () => setIntervalSetting(Number($('interval').value));
+  $('btn-interval').onclick = () => { $('mask-set').classList.add('on'); };
+  $('s-interval').oninput = () => { $('s-interval-val').textContent = fmtInterval(Number($('s-interval').value)); };
   $('s-interval').onchange = () => setIntervalSetting(Number($('s-interval').value));
+  $('s-presets').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-min]');
+    if (!b) return;
+    syncIntervalUI(Number(b.dataset.min));
+    setIntervalSetting(Number(b.dataset.min));
+  });
   $('s-autostart').onclick = async () => {
     const on = !$('s-autostart').classList.contains('on');
     $('s-autostart').classList.toggle('on', on);
@@ -351,14 +358,34 @@ function bind() {
 
 function cur() { return state.projects.find((p) => p.id === state.currentId); }
 
+function fmtInterval(min) {
+  const m = Math.max(1, Math.round(Number(min) || 1));
+  if (m < 60) return m + ' 分钟';
+  if (m % 60 === 0) return (m / 60) + ' 小时';
+  return Math.floor(m / 60) + ' 小时 ' + (m % 60) + ' 分';
+}
+
+function syncIntervalUI(min) {
+  const m = Math.max(1, Math.min(300, Math.round(Number(min) || 5)));
+  $('s-interval').value = String(m);
+  $('s-interval-val').textContent = fmtInterval(m);
+  $('btn-interval').textContent = '每 ' + fmtInterval(m);
+  const box = $('s-presets');
+  if (box) {
+    Array.prototype.forEach.call(box.querySelectorAll('button[data-min]'), (b) => {
+      b.classList.toggle('on', Number(b.dataset.min) === m);
+    });
+  }
+}
+
 async function setIntervalSetting(min) {
-  state.settings.interval = min;
-  $('interval').value = String(min);
-  $('s-interval').value = String(min);
-  if (pub) await pub.SetInterval(min);
+  const m = Math.max(1, Math.min(300, Math.round(Number(min) || 5)));
+  state.settings.interval = m;
+  syncIntervalUI(m);
+  if (pub) await pub.SetInterval(m);
   await persist();
-  pushLog(null, '检查间隔改为每 ' + min + ' 分钟', 'ok');
-  toast('已改为每 ' + min + ' 分钟检查');
+  pushLog(null, '检查间隔改为每 ' + fmtInterval(m) + '一次', 'ok');
+  toast('已改为每 ' + fmtInterval(m) + '检查');
 }
 
 /* ---------------- 项目表单 ---------------- */
