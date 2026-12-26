@@ -423,13 +423,9 @@ async function runProject(p, opts = {}) {
     if (p.mode === 'script') {
       if (!p.script) throw new Error('没配置项目脚本路径');
       if (!(await pub.Exists(p.script))) throw new Error('脚本不存在：' + p.script);
-      const sa = buildScriptArgs(p);
-      pushLog(p.id, '命令：powershell.exe ' + sa);
-      res = await sh('powershell.exe', sa, p.path, 600);
+      res = await sh('powershell.exe', buildScriptArgs(p), p.path, 600);
     } else {
-      const ea = buildEngineArgs(p, !!opts.now);
-      pushLog(p.id, '命令：powershell.exe ' + ea);
-      res = await sh('powershell.exe', ea, p.path, 600);
+      res = await sh('powershell.exe', buildEngineArgs(p, !!opts.now), p.path, 600);
     }
   } catch (e) {
     res = { code: -1, out: '[异常] ' + e.message };
@@ -452,14 +448,7 @@ async function runProject(p, opts = {}) {
   const skipLine = lines.find((l) => l.includes('[SKIP]'));
   const doneLine = lines.find((l) => l.includes('[DONE]'));
 
-  // 只有真的上传的那轮才留着代码行；只是检查、没改动的轮次把命令和 [CMD] 抹掉
-  if (res.code === 0 && skipLine && !doneLine) {
-    const before = state.log.length;
-    state.log = state.log.filter(
-      (e) => !(e.pid === p.id && (/^命令：/.test(String(e.text)) || String(e.text).includes('[CMD]')))
-    );
-    if (state.log.length !== before && p.id === state.currentId) renderLog();
-  }
+
   if (res.code === 0 && doneLine) {
     p.status = 'ok';
     p.lastRun = hhmmss() + ' 已处理';
