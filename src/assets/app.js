@@ -219,14 +219,13 @@ async function describeRepo(path) {
       if (m) gh = m[1].replace(/\.git$/, '');
     }
   }
-  const ready = !!(version && gh); // README 有版本号 + 找得到 GitHub 仓库，说明是已经发过版的 App
   return {
     name: name.replace(/["']/g, '').slice(0, 40) || folder,
     path,
     mode: 'push',
     check: '', build: '', script: '', artifact: '', assetName: '',
     ghRepo: gh || '',
-    enabled: ready,
+    enabled: false, // 只认进列表，不替你上传；要发就自己点「启用」
     detected: true,
     detectedVersion: version,
     status: 'idle',
@@ -277,9 +276,9 @@ async function autoDetect(opts = {}) {
     setTimeout(() => { el.classList.remove('fresh'); el.style.animationDelay = ''; }, 1100 + i * 70);
   });
   for (const n of fresh) {
-    pushLog(null, `自动检测：发现新 App「${n.name}」${n.detectedVersion ? ' v' + n.detectedVersion : ''}${n.ghRepo ? ' · ' + n.ghRepo : ''}${n.enabled ? '（已直接启用，推送源码）' : '（先暂停，确认后在详情里点「启用」）'}`, 'ok');
+    pushLog(null, `自动检测：发现新 App「${n.name}」${n.detectedVersion ? ' v' + n.detectedVersion : ''}${n.ghRepo ? ' · ' + n.ghRepo : ''}（只加进列表，不上传；要发就点「启用」）`, 'ok');
   }
-  toast(`检测到 ${fresh.length} 个新 App，已自动加入列表`);
+  toast(`检测到 ${fresh.length} 个新 App，已加进列表（未上传）`);
 }
 
 function flashProject(id) {
