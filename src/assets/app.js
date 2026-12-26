@@ -423,9 +423,13 @@ async function runProject(p, opts = {}) {
     if (p.mode === 'script') {
       if (!p.script) throw new Error('没配置项目脚本路径');
       if (!(await pub.Exists(p.script))) throw new Error('脚本不存在：' + p.script);
-      res = await sh('powershell.exe', buildScriptArgs(p), p.path, 600);
+      const sa = buildScriptArgs(p);
+      pushLog(p.id, '命令：powershell.exe ' + sa);
+      res = await sh('powershell.exe', sa, p.path, 600);
     } else {
-      res = await sh('powershell.exe', buildEngineArgs(p, !!opts.now), p.path, 600);
+      const ea = buildEngineArgs(p, !!opts.now);
+      pushLog(p.id, '命令：powershell.exe ' + ea);
+      res = await sh('powershell.exe', ea, p.path, 600);
     }
   } catch (e) {
     res = { code: -1, out: '[异常] ' + e.message };
