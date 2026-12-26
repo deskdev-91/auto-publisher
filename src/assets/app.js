@@ -353,7 +353,7 @@ function renderDetail() {
   $('d-name').textContent = p.name;
   $('d-path').textContent = p.path;
   const pill = $('d-pill');
-  pill.className = 'pill ' + ({ run: 'run', ok: 'ok', err: 'err', warn: 'warn', clean: 'warn' }[p.status] || '');
+  pill.className = 'pill ' + ({ run: 'run', ok: 'ok', err: 'err', warn: 'warn', clean: 'warn', idle: 'idle' }[p.status] || '');
   const txt = STATUS_TEXT[p.status] || '空闲';
   pill.textContent = txt;
   if (!swapped && lastPillText && lastPillText !== txt) retrigger(pill, 'pop');
@@ -380,12 +380,13 @@ async function sh(exe, args, cwd, timeoutSec) {
   try { return JSON.parse(raw); } catch (e) { return { code: -1, out: raw }; }
 }
 
-function buildEngineArgs(p) {
+function buildEngineArgs(p, now = false) {
   const engine = state.baseDir + '\\tools\\engine.ps1';
   let a = `-NoProfile -ExecutionPolicy Bypass -File ${q(engine)} -Repo ${q(p.path)}`;
   a += ` -Mode ${p.mode === 'release' ? 'release' : 'push'}`;
   if (p.check) a += ` -Check ${q(p.check)}`;
   if (p.build) a += ` -Build ${q(p.build)}`;
+  if (now) a += ' -QuietSeconds 0'
   if (p.mode === 'release') {
     if (p.artifact) a += ` -Artifact ${q(p.artifact)}`;
     if (p.assetName) a += ` -AssetName ${q(p.assetName)}`;
@@ -421,7 +422,7 @@ async function runProject(p, opts = {}) {
       if (!(await pub.Exists(p.script))) throw new Error('脚本不存在：' + p.script);
       res = await sh('powershell.exe', buildScriptArgs(p), p.path, 600);
     } else {
-      res = await sh('powershell.exe', buildEngineArgs(p), p.path, 600);
+      res = await sh('powershell.exe', buildEngineArgs(p, !!opts.now), p.path, 600);
     }
   } catch (e) {
     res = { code: -1, out: '[异常] ' + e.message };
@@ -449,9 +450,11 @@ async function runProject(p, opts = {}) {
     pushLog(p.id, '本轮完成', 'ok');
     if (!opts.silent) toast(p.name + '：已提交上传');
   } else if (res.code === 0 && skipLine) {
+    const waiting = /还在改/.test(skipLine);
     p.status = 'clean';
-    p.lastRun = hhmmss() + ' 无改动';
-    if (!opts.silent) toast(p.name + '：没有改动，不用上传');
+    p.lastRun = hhmmss() + (waiting ? ' 等改完再发' : ' 无改动');
+    if (waiting) scheduleRetry(p);
+    if (!opts.silent) toast(p.name + (waiting ? '：刚改完，稍后再发' : '：没有改动，不用上传'));
   } else if (res.code === 0) {
     p.status = 'ok';
     p.lastRun = hhmmss() + ' 完成';
@@ -468,10 +471,10 @@ async function runProject(p, opts = {}) {
 
 /* 串行队列：同一时间只跑一个项目，避免抢 git 锁 */
 let activeRun = 0;
-function runQueueStart() { activeRun++; $('btn-run-all').textContent = '运行中…'; syncRunBar(); }
+function runQueueStart() { activeRun++; $('btn-run-all').textContent = '发布中…'; syncRunBar(); }
 function runQueueEnd() {
   activeRun = Math.max(0, activeRun - 1);
-  if (!activeRun) $('btn-run-all').textContent = '立即检查';
+  if (!activeRun) $('btn-run-all').textContent = '一键发布';
   syncRunBar();
 }
 function syncRunBar() {
@@ -479,11 +482,25 @@ function syncRunBar() {
   if (bar) bar.classList.toggle('on', activeRun > 0);
 }
 
-async function runAll(forced) {
+/* 刚改完的文件触发安静期跳过时，不必等下一次定时检查，过一会儿自己再发一次 */
+const retryTimers = {};
+function scheduleRetry(p, ms = 75000) {
+  if (!p || retryTimers[p.id]) return;
+  const wait = Math.round(ms / 1000);
+  pushLog(p.id, '改动刚落盘，' + wait + ' 秒后自动再发一次', 'warn');
+  retryTimers[p.id] = setTimeout(async () => {
+    delete retryTimers[p.id];
+    const cur = state.projects.find((x) => x.id === p.id);
+    if (!cur || cur.status === 'run' || cur.enabled === false) return;
+    await runProject(cur, { silent: true });
+  }, ms);
+}
+
+async function runAll(forced, now = false) {
   const list = state.projects.filter((p) => p.enabled !== false && p.status !== 'run');
   if (!list.length) { if (forced) toast('没有可检查的项目'); return; }
   for (const p of list) {
-    await runProject(p, { silent: !forced });
+    await runProject(p, { silent: !forced, now });
   }
 }
 
@@ -530,7 +547,7 @@ function bind() {
     if (e.target.closest('button,select,input')) return;
     if (e.button === 0) window.chrome.webview.postMessage('drag');
   });
-  $('btn-run-all').onclick = () => runAll(true);
+  $('btn-run-all').onclick = () => runAll(true, true);
   $('btn-detect').onclick = () => autoDetect({});
   $('d-enable').onclick = async () => {
     const p = cur();
