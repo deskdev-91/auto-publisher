@@ -1,4 +1,4 @@
-﻿const pub = window.chrome.webview ? window.chrome.webview.hostObjects.pub : null;
+const pub = window.chrome.webview ? window.chrome.webview.hostObjects.pub : null;
 
 const $ = (id) => document.getElementById(id);
 
@@ -557,12 +557,12 @@ function bind() {
     if (e.button === 0) window.chrome.webview.postMessage('drag');
   });
   $('btn-run-all').onclick = () => runAll(true, true);
-  // 全局热键（宿主注册的 F12）：窗口在后台/托盘里也能一键发布
+  // 全局热键（宿主注册的 F2）：窗口在后台/托盘里也能一键发布
   window.doPublish = () => runAll(true, true);
   window.onHotkeyReady = (ok, name) => {
     pushLog(null, ok
-      ? '全局热键 ' + (name || 'F12') + ' 已注册：窗口在后台、收进托盘也能一键发布'
-      : '全局热键没注册上（F12 已被别的程序占用），窗口在前台时按 F12 仍然可用', ok ? 'ok' : 'warn');
+      ? '全局热键 ' + (name || 'F2') + ' 已注册：窗口在后台、收进托盘也能一键发布'
+      : '全局热键没注册上（F2 已被别的程序占用），窗口在前台时按 F2 仍然可用', ok ? 'ok' : 'warn');
   };
   $('btn-detect').onclick = () => autoDetect({});
   $('d-enable').onclick = async () => {
@@ -635,8 +635,8 @@ function bind() {
       autoDetect({});
       return;
     }
-    if (e.key === 'F12') {
-      // F12 = 一键发布（顺便挡掉 WebView 默认的开发者工具）
+    if (e.key === 'F2') {
+      // F2 = 一键发布
       e.preventDefault();
       retrigger($('btn-run-all'), 'bump');
       runAll(true, true);

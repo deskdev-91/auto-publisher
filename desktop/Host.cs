@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -79,7 +79,7 @@ namespace AutoPublisher
         /* 全局热键：F12 = 一键发布（窗口在后台或托盘里也有效） */
         private const int WM_HOTKEY = 0x0312;
         private const int HOTKEY_ID = 0x9A12;
-        private const int VK_F12 = 0x7B;
+        private const int VK_F2 = 0x71;
         private const uint MOD_NOREPEAT = 0x4000;
         [System.Runtime.InteropServices.DllImport("user32.dll")]
         private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
@@ -230,13 +230,13 @@ namespace AutoPublisher
                     }
                 };
                 // F12 常被别的程序独占，按组合逐个试，用第一个能注册上的
-                string[] hkNames = { "F12", "Ctrl+F12", "Ctrl+Alt+F12", "Ctrl+Shift+F12" };
+                string[] hkNames = { "F2", "Ctrl+F2", "Alt+F2", "Ctrl+Alt+F2" };
                 uint[] hkMods = { 0u, 0x0002u, 0x0003u, 0x0006u };
                 hotkeyOn = false;
                 for (int hi = 0; hi < hkNames.Length; hi++)
                 {
                     bool ok = false;
-                    try { ok = RegisterHotKey(Handle, HOTKEY_ID, hkMods[hi] | MOD_NOREPEAT, VK_F12); } catch { }
+                    try { ok = RegisterHotKey(Handle, HOTKEY_ID, hkMods[hi] | MOD_NOREPEAT, VK_F2); } catch { }
                     if (ok) { hotkeyOn = true; hotkeyName = hkNames[hi]; break; }
                 }
                 core.Navigate("https://autopub.app/index.html");
