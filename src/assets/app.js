@@ -385,7 +385,7 @@ function flashProject(id) {
 }
 
 /* ---------------- 渲染 ---------------- */
-const STATUS_TEXT = { idle: '空闲', clean: '没有改动', ok: '已上传', warn: '等待中', err: '可能还没改完', run: '运行中' };
+const STATUS_TEXT = { idle: '空闲', clean: '无改动', ok: '处理完成', warn: '等待中', err: '可能还没改完', run: '正在处理' };
 
 const seenProjects = new Set();
 let lastSum = null;
@@ -551,18 +551,22 @@ async function runProject(p, opts = {}) {
 
   if (res.code === 0 && doneLine) {
     p.status = 'ok';
-    p.lastRun = hhmmss() + ' 已处理';
-    pushLog(p.id, '本轮完成', 'ok');
-    if (!opts.silent) toast(p.name + '：已提交上传');
+    p.lastRun = hhmmss() + ' 处理完成';
+    pushLog(p.id, '处理完成', 'ok');
+    if (!opts.silent) toast(p.name + '：处理完成');
+    settleTo(p, false);
   } else if (res.code === 0 && skipLine) {
     const waiting = /还在改/.test(skipLine);
-    p.status = 'clean';
-    p.lastRun = hhmmss() + (waiting ? ' 等改完再发' : ' 无改动');
+    p.status = 'ok';
+    p.lastRun = hhmmss() + ' 处理完成';
+    pushLog(p.id, waiting ? '处理完成（刚改完，稍后自动补发）' : '处理完成', 'ok');
     if (waiting) scheduleRetry(p);
-    if (!opts.silent) toast(p.name + (waiting ? '：刚改完，稍后再发' : '：没有改动，不用上传'));
+    if (!opts.silent) toast(p.name + '：处理完成');
+    settleTo(p, waiting);
   } else if (res.code === 0) {
     p.status = 'ok';
-    p.lastRun = hhmmss() + ' 完成';
+    p.lastRun = hhmmss() + ' 处理完成';
+    settleTo(p, false);
   } else {
     p.status = 'err';
     p.lastRun = hhmmss() + ' 可能还没改完';
@@ -589,6 +593,20 @@ function syncRunBar() {
 
 /* 刚改完的文件触发安静期跳过时，不必等下一次定时检查，过一会儿自己再发一次 */
 const retryTimers = {};
+/* 处理完成后先在界面上留一会儿「处理完成」，隔 10 秒再落回「无改动」 */
+const SETTLE_MS = 10000;
+function settleTo(p, waiting) {
+  if (!p) return;
+  const stamp = p.lastRun;
+  setTimeout(() => {
+    if (!p || p.status !== 'ok' || p.lastRun !== stamp) return;
+    p.status = 'clean';
+    p.lastRun = hhmmss() + (waiting ? ' 等改完再发' : ' 无改动');
+    renderList(); if (p.id === state.currentId) renderDetail();
+    persist();
+  }, SETTLE_MS);
+}
+
 function scheduleRetry(p, ms = 75000) {
   if (!p || retryTimers[p.id]) return;
   const wait = Math.round(ms / 1000);
