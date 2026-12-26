@@ -13,6 +13,7 @@
     <div class="tb-item" id="countdown">下次检查：--</div>
     <button class="tb-btn mini" id="btn-interval" title="点这里调检查间隔">每 5 分钟</button>
     <button class="tb-btn primary" id="btn-run-all">立即检查</button>
+    <button class="tb-btn" id="btn-detect" title="扫描本机已写的 App">自动检测</button>
     <button class="tb-btn" id="btn-settings">设置</button>
     <div class="winbtns">
       <button class="winbtn" id="win-min" title="最小化到托盘">—</button>
@@ -20,6 +21,7 @@
       <button class="winbtn close" id="win-close" title="退出">✕</button>
     </div>
   </div>
+  <div class="runbar" id="runbar"></div>
 
   <div class="layout">
     <aside class="sidebar">
@@ -40,7 +42,8 @@
           <h2>还没有项目</h2>
           <p>把本机的 git 项目加进来，它就会按间隔检查改动：<br>先自检有没有错误，通过后自动提交、推送，按需发 Release 挂安装包。</p>
           <div class="empty-actions">
-            <button class="btn primary" id="btn-seed">一键导入已知的 5 个 App</button>
+            <button class="btn primary" id="btn-detect2">自动检测本机已写的 App</button>
+            <button class="btn" id="btn-seed">一键导入已知的 5 个 App</button>
             <button class="btn" id="btn-add2">手动添加项目</button>
           </div>
         </div>
@@ -64,6 +67,7 @@
             </div>
             <div class="actions">
               <button class="btn primary" id="d-run">立即检查这个项目</button>
+              <button class="btn" id="d-enable">暂停</button>
               <button class="btn" id="d-open">打开文件夹</button>
               <button class="btn" id="d-edit">编辑</button>
               <button class="btn danger" id="d-del">删除</button>
@@ -152,6 +156,10 @@
       <div class="field"><label>开机自启</label>
         <div class="switch" id="s-autostart"><span class="track"><i></i></span><span>登录 Windows 后自动在托盘运行</span></div>
       </div>
+      <div class="field"><label>自动检测本机已写的 App</label>
+        <div class="switch" id="s-detect"><span class="track"><i></i></span><span>启动时扫一遍，发现新的 git 项目自动加进列表（默认暂停）</span></div>
+        <div class="tip" id="s-roots-tip">扫描范围：桌面、文档、豆包 chats、D 盘</div>
+      </div>
       <div class="modal-foot">
         <button class="btn" id="set-close">关闭</button>
       </div>
@@ -159,6 +167,6 @@
   </div>
 
   <div class="toast" id="toast"></div>
-  <script type="module" src="./assets/app.js?v=1"></script>
+  <script type="module" src="./assets/app.js?v=3"></script>
 </body>
 </html>

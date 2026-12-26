@@ -179,7 +179,7 @@ select.mini:focus{border-color:rgba(77,214,193,.5)}
 .empty .box{text-align:center;max-width:520px}
 .empty h2{font-size:16px;margin-bottom:8px}
 .empty p{font-size:12.5px;color:var(--tx3);line-height:1.85;margin-bottom:18px}
-.empty-actions{display:flex;gap:9px;justify-content:center}
+.empty-actions{display:flex;gap:9px;justify-content:center;flex-wrap:wrap;max-width:560px}
 .toast{
   position:fixed;left:50%;bottom:26px;transform:translate(-50%,20px);opacity:0;transition:.22s;
   background:rgba(20,28,40,.96);border:1px solid var(--line2);border-radius:10px;padding:9px 16px;
@@ -200,3 +200,183 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;heigh
 .presets button:hover{border-color:var(--accent);color:var(--tx)}
 .presets button.on{background:rgba(77,214,193,.16);border-color:var(--accent);color:#bff3e4}
 .ival{color:var(--accent);font-size:12.5px;font-weight:600;margin-left:8px}
+
+/* ===================== 动效层 ===================== */
+:root{
+  --ease:cubic-bezier(.22,.61,.36,1);
+  --ease-back:cubic-bezier(.34,1.42,.62,1);
+}
+
+@keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes dropIn{from{opacity:0;transform:translateY(-14px)}to{opacity:1;transform:none}}
+@keyframes slideInLeft{from{opacity:0;transform:translateX(-18px)}to{opacity:1;transform:none}}
+@keyframes itemIn{from{opacity:0;transform:translateX(-10px)}to{opacity:1;transform:none}}
+@keyframes cardIn{from{opacity:0;transform:translateY(9px) scale(.994)}to{opacity:1;transform:none}}
+@keyframes logIn{from{opacity:0;transform:translateX(-7px)}to{opacity:1;transform:none}}
+@keyframes pillPop{0%{transform:scale(.84);opacity:.45}62%{transform:scale(1.07)}100%{transform:scale(1);opacity:1}}
+@keyframes rowFlash{0%{background:rgba(77,214,193,.24)}100%{background:transparent}}
+@keyframes bump{0%{transform:scale(1)}45%{transform:scale(1.15)}100%{transform:scale(1)}}
+@keyframes breathe{0%,100%{box-shadow:0 0 8px rgba(77,214,193,.5);transform:scale(1)}50%{box-shadow:0 0 17px rgba(77,214,193,.95);transform:scale(1.18)}}
+@keyframes ringPulse{0%{transform:scale(.55);opacity:.9}70%{transform:scale(1.75);opacity:0}100%{transform:scale(1.75);opacity:0}}
+@keyframes sweep{from{transform:translateX(-45%)}to{transform:translateX(330%)}}
+@keyframes ripple{to{transform:scale(2.7);opacity:0}}
+@keyframes floatSoft{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+@keyframes aurora{0%{transform:translate3d(0,0,0) scale(1)}50%{transform:translate3d(-2.4%,1.6%,0) scale(1.07)}100%{transform:translate3d(1.6%,-1%,0) scale(1.02)}}
+@keyframes urgentPulse{0%,100%{opacity:1}50%{opacity:.5}}
+@keyframes sheen{0%{transform:translateX(-130%)}100%{transform:translateX(230%)}}
+
+/* 背景极光：极慢漂移，不用滤镜，开销很小 */
+body::before{
+  content:'';position:fixed;inset:-16%;z-index:0;pointer-events:none;
+  background:
+    radial-gradient(680px 420px at 20% 6%, rgba(77,214,193,.17), transparent 62%),
+    radial-gradient(640px 400px at 86% 12%, rgba(111,157,255,.15), transparent 60%),
+    radial-gradient(560px 380px at 48% 112%, rgba(77,214,193,.09), transparent 66%);
+  animation:aurora 28s ease-in-out infinite alternate;
+  will-change:transform;
+}
+.titlebar,.layout{position:relative;z-index:1}
+
+/* 入场：标题栏下落、侧边栏左滑、主区上浮 */
+.titlebar{animation:dropIn .42s var(--ease) both}
+.sidebar{animation:slideInLeft .46s var(--ease) .05s both}
+.main{animation:fadeUp .5s var(--ease) .12s both}
+
+/* 运行态进度条 */
+.runbar{
+  position:fixed;left:0;right:0;top:44px;height:2px;overflow:hidden;pointer-events:none;
+  opacity:0;transition:opacity .28s var(--ease);z-index:6;
+}
+.runbar.on{opacity:1}
+.runbar::after{
+  content:'';position:absolute;top:0;left:0;height:100%;width:34%;border-radius:2px;
+  background:linear-gradient(90deg,transparent,rgba(77,214,193,.85),rgba(111,157,255,.9),transparent);
+  animation:sweep 1.25s cubic-bezier(.55,.15,.45,.85) infinite;
+}
+
+/* 品牌小点呼吸 */
+.brand .dot{animation:breathe 3.2s ease-in-out infinite}
+
+/* 按钮：微抬升 + 按压缩回 + 主按钮扫光 */
+.btn,.tb-btn,.presets button,.field .pick,.side-head .add{
+  position:relative;overflow:hidden;
+  transition:background .16s var(--ease),border-color .16s var(--ease),color .16s var(--ease),
+             transform .16s var(--ease),box-shadow .2s var(--ease);
+}
+.btn:hover,.tb-btn:hover{transform:translateY(-1px);box-shadow:0 6px 16px rgba(0,0,0,.28)}
+.btn:active,.tb-btn:active,.presets button:active,.field .pick:active{transform:translateY(0) scale(.975);box-shadow:none}
+.btn.primary::after,.tb-btn.primary::after{
+  content:'';position:absolute;top:0;left:0;width:45%;height:100%;pointer-events:none;
+  background:linear-gradient(100deg,transparent 20%,rgba(255,255,255,.3) 50%,transparent 80%);
+  transform:translateX(-130%);
+}
+.btn.primary:hover::after,.tb-btn.primary:hover::after{animation:sheen .72s var(--ease)}
+.winbtn{transition:background .16s var(--ease),color .16s var(--ease),transform .16s var(--ease-back)}
+.winbtn:hover{transform:scale(1.06)}
+.winbtns{transition:transform .16s var(--ease)}
+
+/* 点击水波纹 */
+.btn .ripple,.tb-btn .ripple,.presets button .ripple,.field .pick .ripple{
+  position:absolute;border-radius:50%;pointer-events:none;
+  background:radial-gradient(circle,rgba(255,255,255,.34),rgba(255,255,255,.06) 70%);
+  transform:scale(0);animation:ripple .62s cubic-bezier(.2,.6,.3,1) forwards;
+}
+
+/* 侧边栏项目项 */
+.pitem{position:relative;transition:background .16s var(--ease),border-color .16s var(--ease),transform .16s var(--ease),box-shadow .2s var(--ease)}
+.pitem:hover{transform:translateX(2px)}
+.pitem.active{box-shadow:inset 0 0 0 1px rgba(77,214,193,.1)}
+.pitem::before{
+  content:'';position:absolute;left:0;top:50%;width:2.5px;height:0;opacity:0;
+  border-radius:0 3px 3px 0;background:var(--accent);
+  transform:translateY(-50%);
+  transition:height .24s var(--ease-back),opacity .24s var(--ease);
+}
+.pitem.active::before{height:58%;opacity:1}
+.pitem.enter{animation:itemIn .32s var(--ease) both}
+.pitem.flash{animation:rowFlash .95s ease-out}
+.pitem .sdot{position:relative;transition:background .26s var(--ease),box-shadow .26s var(--ease)}
+.sdot.run::after{
+  content:'';position:absolute;inset:-3px;border-radius:50%;
+  border:1.5px solid rgba(96,165,250,.75);animation:ringPulse 1.5s ease-out infinite;
+}
+
+/* 状态胶囊 */
+.pill{transition:background .26s var(--ease),color .26s var(--ease),border-color .26s var(--ease)}
+.pill.pop{animation:pillPop .48s var(--ease-back)}
+.pill.run{position:relative;overflow:hidden}
+.pill.run::after{
+  content:'';position:absolute;top:0;left:0;width:40%;height:100%;
+  background:linear-gradient(100deg,transparent,rgba(255,255,255,.22),transparent);
+  animation:sweep 1.8s linear infinite;
+}
+
+/* 切换项目时卡片重播入场 */
+.detail.swap .card{animation:cardIn .34s var(--ease) both}
+.detail.swap .kv>div{animation:fadeUp .36s var(--ease) both}
+.detail.swap .kv>div:nth-child(1){animation-delay:.02s}
+.detail.swap .kv>div:nth-child(2){animation-delay:.05s}
+.detail.swap .kv>div:nth-child(3){animation-delay:.08s}
+.detail.swap .kv>div:nth-child(4){animation-delay:.11s}
+.detail.swap .actions{animation:fadeUp .36s var(--ease) .14s both}
+
+/* 日志逐行滑入 */
+.ln.anim-in{animation:logIn .22s var(--ease) both}
+
+/* 空状态轻浮动 */
+.empty .box{animation:floatSoft 6.5s ease-in-out infinite}
+.empty-actions .btn{animation:fadeUp .42s var(--ease) both}
+.empty-actions .btn:nth-child(1){animation-delay:.06s}
+.empty-actions .btn:nth-child(2){animation-delay:.12s}
+
+/* 计数变化弹一下 */
+#sum.bump,#sum2.bump{display:inline-block;animation:bump .44s var(--ease-back)}
+
+/* 倒计时：快到点时提醒 */
+#countdown{transition:color .3s var(--ease)}
+#countdown.urgent{color:var(--warn);animation:urgentPulse 1.7s ease-in-out infinite}
+
+/* 弹窗：遮罩淡入 + 面板回弹 */
+.mask{
+  display:flex;align-items:center;justify-content:center;
+  opacity:0;visibility:hidden;
+  transition:opacity .18s var(--ease),visibility 0s .2s;
+}
+.mask.on{opacity:1;visibility:visible;transition:opacity .22s var(--ease),visibility 0s}
+.mask .modal{
+  opacity:0;transform:translateY(14px) scale(.962);
+  transition:opacity .18s var(--ease),transform .3s var(--ease-back);
+}
+.mask.on .modal{opacity:1;transform:none}
+
+/* Toast 回弹 */
+.toast{transform:translate(-50%,26px) scale(.95);transition:transform .3s var(--ease-back),opacity .22s var(--ease)}
+.toast.on{transform:translate(-50%,0) scale(1)}
+
+/* 滚动条滑块柔和 */
+::-webkit-scrollbar-thumb{transition:background .2s}
+
+/* 自动检测：转圈按钮 / 新发现高亮 / 暂停态 */
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes freshIn{
+  0%{opacity:0;transform:translateX(-12px);background:rgba(77,214,193,.28)}
+  55%{opacity:1;background:rgba(77,214,193,.2)}
+  100%{opacity:1;transform:none;background:transparent}
+}
+.tb-btn.busy{color:#d9fff9;border-color:rgba(77,214,193,.55);background:rgba(77,214,193,.14);cursor:default}
+.tb-btn.busy::before{
+  content:'';width:11px;height:11px;border-radius:50%;flex:none;
+  border:1.6px solid rgba(77,214,193,.3);border-top-color:var(--accent);
+  animation:spin .75s linear infinite;
+}
+.tb-btn:disabled{opacity:.9}
+.pitem.off{opacity:.62}
+.pitem.off .nm{color:var(--tx2)}
+.pitem.off .sdot{background:var(--tx3);box-shadow:none}
+.pitem.off .sdot.run{animation:none}
+.pitem.fresh{animation:freshIn .95s var(--ease) both}
+
+/* 用户关闭系统动效时全部停掉 */@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  body::before{display:none}
+}

@@ -381,6 +381,123 @@ namespace AutoPublisher
             try { return Directory.Exists(path); } catch { return false; }
         }
 
+        /* 自动检测：扫指定根目录（每行一个，可写 path|最大深度），找出带 .git 的仓库 */
+        private static readonly HashSet<string> ScanSkip = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "node_modules", "bin", "obj", "dist", "build", "packages", "AppData", "Application Data",
+            "Windows", "Program Files", "Program Files (x86)", "ProgramData", "$Recycle.Bin",
+            "System Volume Information", "__pycache__", "venv", ".venv", "site-packages", "target",
+            "Temp", "tmp", "Recovery", "PerfLogs", ".gradle", ".next", ".nuxt", ".cache", ".idea",
+            ".vscode", "Microsoft", "Packages", "Local Settings", "Cookies", "NetHood", "PrintHood",
+            "Recent", "SendTo", "Templates", "开始菜单", "「开始」菜单"
+        };
+
+        public string ScanRepos(string roots, int maxDepth)
+        {
+            try { return ScanCore(roots, maxDepth); }
+            catch (Exception ex) { Program.Log("ScanRepos: " + ex.Message); return "{\"dirs\":0,\"repos\":[]}"; }
+        }
+
+        private volatile bool scanDone = true;
+        private volatile bool scanRunning = false;
+        private string scanJson = "{\"dirs\":0,\"ms\":0,\"repos\":[]}";
+
+        /* 后台线程扫描，界面不卡；前端每 250ms 轮询 ScanState */
+        public bool ScanStart(string roots, int maxDepth)
+        {
+            if (scanRunning) return false;
+            scanRunning = true;
+            scanDone = false;
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate
+            {
+                string json = "{\"dirs\":0,\"ms\":0,\"repos\":[]}";
+                try { json = ScanCore(roots, maxDepth); }
+                catch (Exception ex) { Program.Log("ScanStart: " + ex.Message); }
+                scanJson = json;
+                scanDone = true;
+                scanRunning = false;
+            });
+            return true;
+        }
+
+        public string ScanState()
+        {
+            return "{\"done\":" + (scanDone ? "true" : "false") + ",\"data\":" + scanJson + "}";
+        }
+
+        private static string ScanCore(string roots, int maxDepth)
+        {
+            var repos = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            int visited = 0;
+            var sw = Stopwatch.StartNew();
+            int depth0 = maxDepth < 1 ? 4 : maxDepth;
+            if (!string.IsNullOrEmpty(roots))
+            {
+                foreach (string raw in roots.Split('\n'))
+                {
+                    string line = raw.Trim().Trim('\r');
+                    if (line.Length == 0) continue;
+                    int depth = depth0;
+                    int bar = line.LastIndexOf('|');
+                    if (bar > 2)
+                    {
+                        int tmp;
+                        if (int.TryParse(line.Substring(bar + 1).Trim(), out tmp)) { depth = tmp; line = line.Substring(0, bar).Trim(); }
+                    }
+                    line = Environment.ExpandEnvironmentVariables(line);
+                    if (!Directory.Exists(line)) continue;
+                    try { line = Path.GetFullPath(line); } catch { continue; }
+                    WalkRepos(line, 0, depth, repos, seen, ref visited, sw);
+                    if (sw.ElapsedMilliseconds > 12000 || visited > 60000) break;
+                }
+            }
+
+            var sb = new StringBuilder();
+            sb.Append("{\"dirs\":").Append(visited).Append(",\"ms\":").Append(sw.ElapsedMilliseconds).Append(",\"repos\":[");
+            for (int i = 0; i < repos.Count; i++)
+            {
+                if (i > 0) sb.Append(',');
+                sb.Append("\"").Append(Esc(repos[i])).Append("\"");
+            }
+            sb.Append("]}");
+            return sb.ToString();
+        }
+
+        private static void WalkRepos(string dir, int depth, int maxDepth, List<string> repos, HashSet<string> seen,
+                                      ref int visited, Stopwatch sw)
+        {
+            if (visited > 60000 || sw.ElapsedMilliseconds > 12000) return;
+            visited++;
+            try
+            {
+                if (Directory.Exists(Path.Combine(dir, ".git")))
+                {
+                    string full = Path.GetFullPath(dir).TrimEnd('\\');
+                    if (seen.Add(full)) repos.Add(full);
+                    return;
+                }
+            }
+            catch { }
+
+            if (depth >= maxDepth) return;
+            string[] subs;
+            try { subs = Directory.GetDirectories(dir); }
+            catch { return; }
+            foreach (string sub in subs)
+            {
+                if (visited > 60000 || sw.ElapsedMilliseconds > 12000) return;
+                string nm = Path.GetFileName(sub);
+                if (string.IsNullOrEmpty(nm) || nm.StartsWith(".") || ScanSkip.Contains(nm)) continue;
+                try
+                {
+                    if ((new DirectoryInfo(sub).Attributes & FileAttributes.ReparsePoint) != 0) continue;
+                }
+                catch { continue; }
+                WalkRepos(sub, depth + 1, maxDepth, repos, seen, ref visited, sw);
+            }
+        }
+
         public double FileTime(string path)
         {
             try

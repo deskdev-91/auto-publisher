@@ -4,7 +4,7 @@ const $ = (id) => document.getElementById(id);
 
 const state = {
   projects: [],
-  settings: { interval: 5 },
+  settings: { interval: 5, autoDetect: true, detectRoots: [] },
   currentId: null,
   log: [],
   running: false,
@@ -34,27 +34,74 @@ function toast(msg) {
   toastTimer = setTimeout(() => t.classList.remove('on'), 2200);
 }
 
+/* ---------------- 动效工具 ---------------- */
+const REDUCE = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+function openMask(id) {
+  const m = $(id);
+  if (!m) return;
+  m.classList.add('on');
+}
+function closeMask(id) {
+  const m = $(id);
+  if (!m) return;
+  m.classList.remove('on');
+}
+/* 重播一次动画：先摘掉类，强制重排，再加回去 */
+function retrigger(el, cls) {
+  if (!el || REDUCE) return;
+  el.classList.remove(cls);
+  void el.offsetWidth;
+  el.classList.add(cls);
+}
+function flashItem(id) {
+  if (REDUCE) return;
+  const el = document.querySelector('.pitem[data-id="' + id + '"]');
+  if (!el) return;
+  el.classList.add('flash');
+  setTimeout(() => el.classList.remove('flash'), 960);
+}
+
+/* 按钮点击水波纹 */
+const RIPPLE_SEL = '.btn,.tb-btn,.presets button,.field .pick,.side-head .add';
+document.addEventListener('pointerdown', (e) => {
+  if (REDUCE) return;
+  const el = e.target.closest ? e.target.closest(RIPPLE_SEL) : null;
+  if (!el) return;
+  const r = el.getBoundingClientRect();
+  const size = Math.max(r.width, r.height) * 1.1;
+  const s = document.createElement('span');
+  s.className = 'ripple';
+  s.style.width = s.style.height = size + 'px';
+  s.style.left = (e.clientX - r.left - size / 2) + 'px';
+  s.style.top = (e.clientY - r.top - size / 2) + 'px';
+  el.appendChild(s);
+  setTimeout(() => s.remove(), 640);
+});
+
+
 /* ---------------- 日志 ---------------- */
 function pushLog(projectId, text, cls) {
   const entry = { t: hhmmss(), text, cls: cls || '', pid: projectId || null };
   state.log.push(entry);
   if (state.log.length > 1500) state.log.splice(0, state.log.length - 1500);
-  if (projectId == null || projectId === state.currentId) appendLogDom([entry]);
+  if (projectId == null || projectId === state.currentId) appendLogDom([entry], true);
   else updateSideBadge();
 }
-function appendLogDom(entries) {
+function appendLogDom(entries, animate) {
   const box = $('log');
   if (!box) return;
   const emptyNode = box.querySelector('.log-empty');
   if (emptyNode) emptyNode.remove();
   const frag = document.createDocumentFragment();
-  for (const e of entries) {
+  entries.forEach((e, i) => {
     const line = document.createElement('div');
     line.className = 'ln ' + e.cls;
+    if (animate && i >= entries.length - 8) line.classList.add('anim-in');
     const name = e.pid ? (state.projects.find((p) => p.id === e.pid) || {}).name || '' : '系统';
     line.innerHTML = `<span class="t">${e.t}</span><span class="p">[${esc(name)}]</span>${esc(e.text)}`;
     frag.appendChild(line);
-  }
+  });
   const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
   box.appendChild(frag);
   if (atBottom) box.scrollTop = box.scrollHeight;
@@ -68,7 +115,7 @@ function renderLog() {
     box.innerHTML = '<div class="log-empty">还没有日志。点「立即检查这个项目」跑一次看看。</div>';
     return;
   }
-  appendLogDom(rows);
+  appendLogDom(rows, true);
 }
 
 /* ---------------- 配置读写 ---------------- */
@@ -84,7 +131,7 @@ async function loadConfig() {
     try {
       const cfg = JSON.parse(raw);
       state.projects = Array.isArray(cfg.projects) ? cfg.projects : [];
-      state.settings = Object.assign({ interval: 5 }, cfg.settings || {});
+      state.settings = Object.assign({ interval: 5, autoDetect: true, detectRoots: [] }, cfg.settings || {});
     } catch (e) {
       pushLog(null, '配置文件解析失败，已忽略：' + e.message, 'err');
     }
@@ -99,6 +146,9 @@ async function loadConfig() {
   await pub.SetInterval(Number(state.settings.interval || 5));
   const auto = await pub.GetAutoStart();
   $('s-autostart').classList.toggle('on', !!auto);
+  $('s-detect').classList.toggle('on', state.settings.autoDetect !== false);
+  const roots = detectRoots();
+  if ($('s-roots-tip')) $('s-roots-tip').textContent = '扫描范围：' + roots.map((r) => r.split('|')[0].replace('%USERPROFILE%', '用户目录')).join('、');
 }
 
 async function persist() {
@@ -115,26 +165,168 @@ async function persist() {
   await pub.WriteText(state.cfgPath, JSON.stringify(cfg, null, 2));
 }
 
+/* ---------------- 自动检测本机已写的 App ---------------- */
+function detectRoots() {
+  const r = state.settings.detectRoots;
+  if (Array.isArray(r) && r.length) return r;
+  return ['%USERPROFILE%\\Doubao\\chats|4', '%USERPROFILE%\\Desktop|3', '%USERPROFILE%\\Documents|3', 'D:\\|4'];
+}
+
+let detecting = false;
+function setDetectBusy(on) {
+  const btn = $('btn-detect');
+  if (!btn) return;
+  btn.classList.toggle('busy', on);
+  btn.textContent = on ? '检测中…' : '自动检测';
+  btn.disabled = on;
+}
+
+async function scanRepos(roots, depth) {
+  if (!pub) return { dirs: 0, repos: [] };
+  if (!pub.ScanStart) {
+    try { return JSON.parse(await pub.ScanRepos(roots, depth)); } catch (e) { return { dirs: 0, repos: [] }; }
+  }
+  await pub.ScanStart(roots, depth);
+  for (let i = 0; i < 90; i++) {
+    await new Promise((r) => setTimeout(r, 250));
+    let s;
+    try { s = JSON.parse(await pub.ScanState()); } catch (e) { s = null; }
+    if (s && s.done) return s.data || { dirs: 0, repos: [] };
+  }
+  return { dirs: 0, repos: [] };
+}
+
+async function describeRepo(path) {
+  const folder = path.split(/[\\\/]/).filter(Boolean).pop() || path;
+  let name = folder, version = '', gh = '';
+  let readme = '';
+  for (const f of ['README.md', 'readme.md', 'Readme.md', 'README.MD']) {
+    readme = await pub.ReadText(path + '\\' + f);
+    if (readme && readme.trim()) break;
+  }
+  if (readme) {
+    const h = readme.match(/^\s*#\s+(.{1,40})$/m);
+    if (h) name = h[1].trim();
+    const v = readme.match(/\*\*v(\d+\.\d+\.\d+)\*\*/);
+    if (v) version = v[1];
+    const g = readme.match(/github\.com[\/:]([\w.\-]+\/[\w.\-]+)/i);
+    if (g) gh = g[1].replace(/\.git$/, '');
+  }
+  if (!gh) {
+    const cfg = await pub.ReadText(path + '\\.git\\config');
+    if (cfg) {
+      const m = cfg.match(/github\.com[:\/]([\w.\-]+\/[\w.\-]+)/i);
+      if (m) gh = m[1].replace(/\.git$/, '');
+    }
+  }
+  return {
+    name: name.replace(/["']/g, '').slice(0, 40) || folder,
+    path,
+    mode: 'push',
+    check: '', build: '', script: '', artifact: '', assetName: '',
+    ghRepo: gh || '',
+    enabled: false,
+    detected: true,
+    detectedVersion: version,
+    status: 'idle',
+    lastRun: ''
+  };
+}
+
+async function autoDetect(opts = {}) {
+  if (detecting || !pub) return;
+  const silent = !!opts.silent;
+  detecting = true;
+  setDetectBusy(true);
+  if (!silent) pushLog(null, '自动检测：正在扫本机已写的 App…', 'warn');
+  const started = Date.now();
+  const res = await scanRepos(detectRoots().join('\n'), 4);
+  const known = new Set(state.projects.map((p) => String(p.path).toLowerCase().replace(/\\+$/, '')));
+  const fresh = [];
+  for (const path of res.repos || []) {
+    const key = String(path).toLowerCase().replace(/\\+$/, '');
+    if (known.has(key)) continue;
+    known.add(key);
+    fresh.push(await describeRepo(path));
+  }
+  detecting = false;
+  setDetectBusy(false);
+  const secs = ((Date.now() - started) / 1000).toFixed(1);
+
+  if (!fresh.length) {
+    pushLog(null, `自动检测：扫了 ${res.dirs || 0} 个文件夹（${secs}s），找到 ${(res.repos || []).length} 个 git 项目，没有新的 App`, 'dim');
+    if (!silent) toast('没发现新的 App');
+    return;
+  }
+
+  for (const n of fresh) {
+    n.id = uid();
+    n.enabled = false;
+    state.projects.push(n);
+  }
+  if (!state.currentId) state.currentId = (state.projects[0] || {}).id;
+  await persist();
+  renderList(); renderDetail(); renderLog();
+  fresh.forEach((n, i) => {
+    if (REDUCE) return;
+    const el = document.querySelector('.pitem[data-id="' + n.id + '"]');
+    if (!el) return;
+    el.classList.add('fresh');
+    el.style.animationDelay = i * 70 + 'ms';
+    setTimeout(() => { el.classList.remove('fresh'); el.style.animationDelay = ''; }, 1100 + i * 70);
+  });
+  for (const n of fresh) {
+    pushLog(null, `自动检测：发现新 App「${n.name}」${n.detectedVersion ? ' v' + n.detectedVersion : ''}${n.ghRepo ? ' · ' + n.ghRepo : ''}（已加入列表，默认暂停）`, 'ok');
+  }
+  toast(`检测到 ${fresh.length} 个新 App，已加入列表（暂停状态）`);
+}
+
+function flashProject(id) {
+  const el = document.querySelector('.pitem[data-id="' + id + '"]');
+  if (!el || REDUCE) return;
+  el.classList.add('fresh');
+  setTimeout(() => el.classList.remove('fresh'), 1100);
+}
+
 /* ---------------- 渲染 ---------------- */
 const STATUS_TEXT = { idle: '空闲', clean: '没有改动', ok: '已上传', warn: '等待中', err: '出错', run: '运行中' };
+
+const seenProjects = new Set();
+let lastSum = null;
 
 function renderList() {
   const box = $('plist');
   box.innerHTML = '';
-  state.projects.forEach((p) => {
+  state.projects.forEach((p, i) => {
     const el = document.createElement('div');
-    el.className = 'pitem' + (p.id === state.currentId ? ' active' : '');
+    const paused = p.enabled === false;
+    el.className = 'pitem' + (p.id === state.currentId ? ' active' : '') + (paused ? ' off' : '');
     el.dataset.id = p.id;
     const mode = p.mode === 'script' ? '脚本' : p.mode === 'release' ? '发版' : '推送';
     el.innerHTML = `
       <span class="sdot ${p.status === 'run' ? 'run' : p.status === 'err' ? 'err' : p.status === 'ok' ? 'ok' : p.status === 'warn' || p.status === 'clean' ? 'warn' : ''}"></span>
-      <span class="meta"><span class="nm">${esc(p.name)}</span><span class="sub">${esc(mode)} · ${esc(p.lastRun || '还没跑过')}</span></span>`;
+      <span class="meta"><span class="nm">${esc(p.name)}</span><span class="sub">${paused ? '已暂停 · ' : ''}${esc(mode)} · ${esc(p.lastRun || '还没跑过')}</span></span>`;
+    if (!seenProjects.has(p.id)) {
+      seenProjects.add(p.id);
+      el.classList.add('enter');
+      el.style.animationDelay = Math.min(i, 12) * 45 + 'ms';
+      setTimeout(() => { el.classList.remove('enter'); el.style.animationDelay = ''; }, 700);
+    }
     el.addEventListener('click', () => selectProject(p.id));
     box.appendChild(el);
   });
-  $('sum').textContent = state.projects.length + ' 个项目';
+  const sumTxt = state.projects.length + ' 个项目';
+  if ($('sum').textContent !== sumTxt) {
+    $('sum').textContent = sumTxt;
+    if (lastSum !== null) retrigger($('sum'), 'bump');
+  }
+  lastSum = state.projects.length;
   const bad = state.projects.filter((p) => p.status === 'err').length;
-  $('sum2').textContent = bad ? bad + ' 个出错' : '';
+  const badTxt = bad ? bad + ' 个出错' : '';
+  if ($('sum2').textContent !== badTxt) {
+    $('sum2').textContent = badTxt;
+    if (bad) retrigger($('sum2'), 'bump');
+  }
   $('sum2').style.color = bad ? 'var(--err)' : '';
 }
 
@@ -147,9 +339,14 @@ function selectProject(id) {
   renderLog();
 }
 
+let lastDetailId = null;
+let lastPillText = '';
+
 function renderDetail() {
   const p = state.projects.find((x) => x.id === state.currentId);
   const has = !!p;
+  const swapped = lastDetailId !== state.currentId;
+  lastDetailId = state.currentId;
   $('empty').style.display = has ? 'none' : 'grid';
   $('detail').style.display = has ? 'flex' : 'none';
   if (!has) return;
@@ -157,13 +354,24 @@ function renderDetail() {
   $('d-path').textContent = p.path;
   const pill = $('d-pill');
   pill.className = 'pill ' + ({ run: 'run', ok: 'ok', err: 'err', warn: 'warn', clean: 'warn' }[p.status] || '');
-  pill.textContent = STATUS_TEXT[p.status] || '空闲';
+  const txt = STATUS_TEXT[p.status] || '空闲';
+  pill.textContent = txt;
+  if (!swapped && lastPillText && lastPillText !== txt) retrigger(pill, 'pop');
+  lastPillText = txt;
+  if (swapped) {
+    const d = $('detail').querySelector('.detail');
+    setTimeout(() => retrigger(d, 'swap'), 0);
+  }
   $('d-mode').textContent = p.mode === 'script' ? '跑项目脚本' : p.mode === 'release' ? '推送 + GitHub Release' : '只提交推送';
   $('d-check-k').textContent = p.mode === 'script' ? '项目脚本' : '检查命令';
   $('d-build-k').textContent = p.mode === 'script' ? '构建方式' : '构建命令';
   $('d-check').textContent = p.mode === 'script' ? (p.script || '未设置') : (p.check || '未设置（只做括号粗检）');
   $('d-build').textContent = p.mode === 'script' ? '由脚本决定' : (p.build || '未设置');
   $('d-gh').textContent = p.ghRepo || (p.mode === 'release' ? '未设置' : '—');
+  const en = $('d-enable');
+  en.textContent = p.enabled === false ? '启用' : '暂停';
+  en.classList.toggle('primary', p.enabled === false);
+  $('d-run').classList.toggle('primary', p.enabled !== false);
 }
 
 /* ---------------- 执行 ---------------- */
@@ -255,14 +463,20 @@ async function runProject(p, opts = {}) {
   }
   renderList(); if (p.id === state.currentId) renderDetail();
   persist();
+  flashItem(p.id);
 }
 
 /* 串行队列：同一时间只跑一个项目，避免抢 git 锁 */
 let activeRun = 0;
-function runQueueStart() { activeRun++; $('btn-run-all').textContent = '运行中…'; }
+function runQueueStart() { activeRun++; $('btn-run-all').textContent = '运行中…'; syncRunBar(); }
 function runQueueEnd() {
   activeRun = Math.max(0, activeRun - 1);
   if (!activeRun) $('btn-run-all').textContent = '立即检查';
+  syncRunBar();
+}
+function syncRunBar() {
+  const bar = $('runbar');
+  if (bar) bar.classList.toggle('on', activeRun > 0);
 }
 
 async function runAll(forced) {
@@ -278,6 +492,9 @@ window.onReady = async function () {
   await loadConfig();
   renderList(); renderDetail(); renderLog();
   pushLog(null, '启动完成 · 每 ' + fmtInterval(state.settings.interval || 5) + '检查一次', 'ok');
+  if (state.settings.autoDetect !== false) {
+    setTimeout(() => { autoDetect({ silent: true }); }, 600);
+  }
 };
 
 window.onTick = async function (forced) {
@@ -291,7 +508,7 @@ window.onTickInfo = function (minutes) {
 
 function tickCountdown() {
   const el = $('countdown');
-  if (!state.nextAt) { el.textContent = '下次检查：--'; return; }
+  if (!state.nextAt) { el.textContent = '下次检查：--'; el.classList.remove('urgent'); return; }
   const left = Math.max(0, state.nextAt - Date.now());
   const h = Math.floor(left / 3600000);
   const m = Math.floor((left % 3600000) / 60000);
@@ -300,6 +517,7 @@ function tickCountdown() {
     ? h + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0')
     : String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
   el.textContent = '下次检查：' + txt;
+  el.classList.toggle('urgent', left > 0 && left <= 60000);
 }
 setInterval(tickCountdown, 1000);
 
@@ -313,12 +531,23 @@ function bind() {
     if (e.button === 0) window.chrome.webview.postMessage('drag');
   });
   $('btn-run-all').onclick = () => runAll(true);
+  $('btn-detect').onclick = () => autoDetect({});
+  $('d-enable').onclick = async () => {
+    const p = cur();
+    if (!p) return;
+    p.enabled = p.enabled === false;
+    await persist();
+    renderList(); renderDetail();
+    toast(p.enabled ? p.name + '：已启用自动发布' : p.name + '：已暂停');
+    pushLog(p.id, p.enabled ? '已启用自动发布' : '已暂停，不再自动检查', p.enabled ? 'ok' : 'warn');
+  };
   $('btn-clear').onclick = () => { state.log = state.log.filter((e) => e.pid && e.pid !== state.currentId); renderLog(); };
   $('btn-add').onclick = () => openProject(null);
   $('btn-add2').onclick = () => openProject(null);
-  $('btn-settings').onclick = () => { $('mask-set').classList.add('on'); };
-  $('set-close').onclick = () => $('mask-set').classList.remove('on');
-  $('btn-interval').onclick = () => { $('mask-set').classList.add('on'); };
+  $('btn-detect2').onclick = () => autoDetect({});
+  $('btn-settings').onclick = () => { openMask('mask-set'); };
+  $('set-close').onclick = () => closeMask('mask-set');
+  $('btn-interval').onclick = () => { openMask('mask-set'); };
   $('s-interval').oninput = () => { $('s-interval-val').textContent = fmtInterval(Number($('s-interval').value)); };
   $('s-interval').onchange = () => setIntervalSetting(Number($('s-interval').value));
   $('s-presets').addEventListener('click', (e) => {
@@ -332,6 +561,13 @@ function bind() {
     $('s-autostart').classList.toggle('on', on);
     if (pub) await pub.SetAutoStart(on);
     toast(on ? '已开启开机自启' : '已关闭开机自启');
+  };
+  $('s-detect').onclick = async () => {
+    const on = !$('s-detect').classList.contains('on');
+    $('s-detect').classList.toggle('on', on);
+    state.settings.autoDetect = on;
+    await persist();
+    toast(on ? '已开启启动时自动检测' : '已关闭启动时自动检测');
   };
 
   $('d-run').onclick = () => { const p = cur(); if (p) runProject(p); };
@@ -354,10 +590,15 @@ function bind() {
     if (v) $('f-script').value = v;
   };
   $('f-artifact-pick').onclick = async () => { const v = await pub.PickFolder($('f-artifact').value); if (v) $('f-artifact').value = v; };
-  $('pm-cancel').onclick = () => $('mask-proj').classList.remove('on');
+  $('pm-cancel').onclick = () => closeMask('mask-proj');
   $('pm-save').onclick = saveProject;
-  $('mask-proj').addEventListener('mousedown', (e) => { if (e.target === $('mask-proj')) $('mask-proj').classList.remove('on'); });
-  $('mask-set').addEventListener('mousedown', (e) => { if (e.target === $('mask-set')) $('mask-set').classList.remove('on'); });
+  $('mask-proj').addEventListener('mousedown', (e) => { if (e.target === $('mask-proj')) closeMask('mask-proj'); });
+  $('mask-set').addEventListener('mousedown', (e) => { if (e.target === $('mask-set')) closeMask('mask-set'); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if ($('mask-proj').classList.contains('on')) closeMask('mask-proj');
+    else if ($('mask-set').classList.contains('on')) closeMask('mask-set');
+  });
 }
 
 function cur() { return state.projects.find((p) => p.id === state.currentId); }
@@ -413,7 +654,7 @@ function openProject(p) {
   $('f-asset').value = p ? (p.assetName || '') : '';
   $('f-gh').value = p ? (p.ghRepo || '') : '';
   syncModalMode();
-  $('mask-proj').classList.add('on');
+  openMask('mask-proj');
   setTimeout(() => $('f-name').focus(), 30);
 }
 async function saveProject() {
@@ -439,7 +680,7 @@ async function saveProject() {
     state.currentId = state.projects[state.projects.length - 1].id;
   }
   await persist();
-  $('mask-proj').classList.remove('on');
+  closeMask('mask-proj');
   renderList(); renderDetail(); renderLog();
   toast(editingId ? '已保存' : '已添加');
 }
