@@ -137,6 +137,9 @@ async function loadConfig() {
     }
   }
   for (const p of state.projects) {
+    // 上次没跑完就退出（关程序/重启）时状态会停在 run，启动时一律归位，
+    // 否则这一项会被当成"还在跑"永久跳过检查
+    if (p.status === 'run') p.status = 'idle';
     p.status = p.status || 'idle';
     p.log = [];
   }
