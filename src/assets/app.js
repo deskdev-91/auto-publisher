@@ -81,12 +81,25 @@ document.addEventListener('pointerdown', (e) => {
 
 
 /* ---------------- 日志 ---------------- */
-function pushLog(projectId, text, cls) {
+/* 终端实时流：引擎跑到哪，代码就打到哪，像黑客终端一样一行行敲出来 */
+const term = { tag: null, pid: null, seen: 0, queue: [], raf: 0, caret: null, idleTimer: 0 };
+
+function lineCls(t) {
+  if (t.includes('[FAIL]')) return 'err';
+  if (t.includes('[OK]') || t.includes('[DONE]')) return 'ok';
+  if (t.includes('[SKIP]') || t.includes('[INFO]')) return 'warn';
+  if (/^\[CMD\]/.test(t) || /^\[RUN\]/.test(t) || /^命令[:：]/.test(t)) return 'cmd';
+  return 'dim';
+}
+
+function pushLog(projectId, text, cls, opts) {
   const entry = { t: hhmmss(), text, cls: cls || '', pid: projectId || null };
   state.log.push(entry);
   if (state.log.length > 1500) state.log.splice(0, state.log.length - 1500);
-  if (projectId == null || projectId === state.currentId) appendLogDom([entry], true);
-  else updateSideBadge();
+  if (projectId == null || projectId === state.currentId) {
+    if (opts && opts.type) termQueue(entry);
+    else appendLogDom([entry], true);
+  } else updateSideBadge();
 }
 function appendLogDom(entries, animate) {
   const box = $('log');
@@ -110,6 +123,8 @@ function renderLog() {
   const box = $('log');
   if (!box) return;
   box.innerHTML = '';
+  term.queue.length = 0;
+  term.caret = null;
   const rows = state.log.filter((e) => e.pid == null || e.pid === state.currentId);
   if (!rows.length) {
     box.innerHTML = '<div class="log-empty">还没有日志。点「立即检查这个项目」跑一次看看。</div>';
@@ -117,6 +132,84 @@ function renderLog() {
   }
   appendLogDom(rows, true);
 }
+
+function termLineDom(e) {
+  const line = document.createElement('div');
+  line.className = 'ln ' + e.cls + ' anim-in term';
+  const name = e.pid ? (state.projects.find((p) => p.id === e.pid) || {}).name || '' : '系统';
+  line.innerHTML = `<span class="t">${e.t}</span><span class="p">[${esc(name)}]</span><span class="body"></span>`;
+  return line;
+}
+
+function termCaret() {
+  if (!term.caret) {
+    term.caret = document.createElement('span');
+    term.caret.className = 'caret';
+  }
+  const c = term.caret;
+  if (!c.parentNode && term.host) term.host.appendChild(c);
+  return c;
+}
+
+function termQueue(entry) {
+  const box = $('log');
+  if (!box) return;
+  const empty = box.querySelector('.log-empty');
+  if (empty) empty.remove();
+  term.queue.push({ entry, node: termLineDom(entry), shown: 0 });
+  // 引擎吐得太快时不要越落越远：积压超过 8 行就直接补齐
+  if (term.queue.length > 8) term.queue.forEach((q) => { q.shown = q.entry.text.length; });
+  termPump();
+}
+
+function termPump() {
+  if (term.raf) return;
+  const step = () => {
+    term.raf = 0;
+    const box = $('log');
+    if (!box) { term.queue.length = 0; return; }
+    const cur = term.queue[0];
+    if (!cur) { termRest(); return; }
+    if (!cur.node.isConnected) {
+      if (box.querySelector('.log-empty')) box.querySelector('.log-empty').remove();
+      box.appendChild(cur.node);
+      cur.body = cur.node.querySelector('.body');
+    }
+    const full = cur.entry.text;
+    const per = Math.max(3, Math.ceil(full.length / 12));
+    cur.shown = Math.min(full.length, cur.shown + per);
+    cur.body.textContent = full.slice(0, cur.shown);
+    if (cur.shown < full.length) {
+      term.host = cur.body.parentNode;
+      const c = termCaret();
+      if (c.nextSibling !== cur.body.nextSibling || c.previousSibling !== cur.body) cur.body.parentNode.insertBefore(c, cur.body.nextSibling);
+    } else {
+      if (term.caret && term.caret.parentNode) term.caret.remove();
+      term.queue.shift();
+    }
+    const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+    if (atBottom) box.scrollTop = box.scrollHeight;
+    if (term.queue.length) { term.raf = requestAnimationFrame(step); return; }
+    termRest();
+  };
+  term.raf = requestAnimationFrame(step);
+}
+
+function termRest() {
+  clearTimeout(term.idleTimer);
+  term.idleTimer = setTimeout(() => {
+    if (!term.queue.length && term.caret && term.caret.parentNode) term.caret.remove();
+  }, 900);
+}
+
+// 宿主每跑出一行就调这里，代码像终端一样实时滚出来
+window.onEngineLine = (tag, line) => {
+  if (!term.tag || tag !== term.tag) return;
+  term.seen += 1;
+  const t = String(line == null ? '' : line).replace(/\s+$/, '');
+  if (!t) return;
+  pushLog(term.pid, t, lineCls(t), { type: true });
+};
 
 /* ---------------- 配置读写 ---------------- */
 async function loadConfig() {
@@ -378,8 +471,8 @@ function renderDetail() {
 }
 
 /* ---------------- 执行 ---------------- */
-async function sh(exe, args, cwd, timeoutSec) {
-  const raw = await pub.Run(exe, args, cwd, timeoutSec || 300);
+async function sh(exe, args, cwd, timeoutSec, tag) {
+  const raw = await pub.Run(exe, args, cwd, timeoutSec || 300, tag || '');
   try { return JSON.parse(raw); } catch (e) { return { code: -1, out: raw }; }
 }
 
@@ -415,6 +508,10 @@ async function runProject(p, opts = {}) {
   pushLog(p.id, `开始检查 · ${p.mode === 'script' ? '项目脚本' : p.mode === 'release' ? '推送 + 发版' : '只推送'}`);
   runQueueStart();
 
+  // 这一轮的终端流标记：引擎跑出的每一行都会带着它回来
+  const tag = p.id + ':' + Date.now().toString(36);
+  term.tag = tag; term.pid = p.id; term.seen = 0; term.queue.length = 0;
+
   let res;
   try {
     if (!(await pub.Exists(p.path))) {
@@ -424,28 +521,27 @@ async function runProject(p, opts = {}) {
       if (!p.script) throw new Error('没配置项目脚本路径');
       if (!(await pub.Exists(p.script))) throw new Error('脚本不存在：' + p.script);
       const sa = buildScriptArgs(p);
-      pushLog(p.id, '命令：powershell.exe ' + sa);
-      res = await sh('powershell.exe', sa, p.path, 600);
+      pushLog(p.id, '命令：powershell.exe ' + sa, 'cmd', { type: true });
+      res = await sh('powershell.exe', sa, p.path, 600, tag);
     } else {
       const ea = buildEngineArgs(p, !!opts.now);
-      pushLog(p.id, '命令：powershell.exe ' + ea);
-      res = await sh('powershell.exe', ea, p.path, 600);
+      pushLog(p.id, '命令：powershell.exe ' + ea, 'cmd', { type: true });
+      res = await sh('powershell.exe', ea, p.path, 600, tag);
     }
   } catch (e) {
     res = { code: -1, out: '[异常] ' + e.message };
   }
 
+  term.tag = null;
   runQueueEnd();
-  const lines = String(res.out || '').split('\n');
-  for (const line of lines) {
+  // 已经在终端里实时打过的行不再重复；万一没流成功（seen=0）就整段补上
+  const seen = term.seen;
+  const lines = String(res.out || '').split(/\r?\n/);
+  const tail = seen > 0 ? lines.slice(seen) : lines;
+  for (const line of tail) {
     const t = line.replace(/\s+$/, '');
     if (!t) continue;
-    let cls = 'dim';
-    if (t.includes('[FAIL]')) cls = 'err';
-    else if (t.includes('[OK]')) cls = 'ok';
-    else if (t.includes('[SKIP]') || t.includes('[INFO]')) cls = 'warn';
-    else if (t.includes('[DONE]')) cls = 'ok';
-    pushLog(p.id, t, cls);
+    pushLog(p.id, t, lineCls(t));
   }
 
   const failLine = lines.find((l) => l.includes('[FAIL]'));

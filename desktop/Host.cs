@@ -259,6 +259,17 @@ namespace AutoPublisher
             catch { }
         }
 
+        // 从后台线程把一行输出送回页面（必须切回 UI 线程）
+        internal void PushJson(string js)
+        {
+            try
+            {
+                if (web == null || !web.IsHandleCreated) return;
+                web.BeginInvoke((Action)delegate { Execute(js); });
+            }
+            catch { }
+        }
+
         private void OnTickTimer(object sender, EventArgs e)
         {
             if (intervalMinutes <= 0) return;
@@ -546,9 +557,27 @@ namespace AutoPublisher
             catch { return 0; }
         }
 
-        public string Run(string exe, string args, string workDir, int timeoutSec)
+        // 把引擎的一行输出立刻推给页面（页面里做实时打字效果），不等进程结束
+        private void PushLine(string tag, string line)
+        {
+            if (string.IsNullOrEmpty(tag)) return;
+            try
+            {
+                string js = "window.onEngineLine && window.onEngineLine(" + JStr(tag) + "," + JStr(line) + ")";
+                if (form != null) form.PushJson(js);
+            }
+            catch { }
+        }
+
+        private static string JStr(string s)
+        {
+            return "\"" + Esc(s == null ? "" : s) + "\"";
+        }
+
+        public string Run(string exe, string args, string workDir, int timeoutSec, string tag)
         {
             var sb = new StringBuilder();
+            int streamed = 0;
             int code = -1;
             try
             {
@@ -563,8 +592,20 @@ namespace AutoPublisher
                 using (var p = new Process())
                 {
                     p.StartInfo = psi;
-                    p.OutputDataReceived += delegate(object s, DataReceivedEventArgs e) { if (e.Data != null) sb.AppendLine(e.Data); };
-                    p.ErrorDataReceived += delegate(object s, DataReceivedEventArgs e) { if (e.Data != null) sb.AppendLine(e.Data); };
+                    p.OutputDataReceived += delegate(object s, DataReceivedEventArgs e)
+                    {
+                        if (e.Data == null) return;
+                        sb.AppendLine(e.Data);
+                        System.Threading.Interlocked.Increment(ref streamed);
+                        PushLine(tag, e.Data);
+                    };
+                    p.ErrorDataReceived += delegate(object s, DataReceivedEventArgs e)
+                    {
+                        if (e.Data == null) return;
+                        sb.AppendLine(e.Data);
+                        System.Threading.Interlocked.Increment(ref streamed);
+                        PushLine(tag, e.Data);
+                    };
                     p.Start();
                     p.BeginOutputReadLine();
                     p.BeginErrorReadLine();
@@ -586,7 +627,7 @@ namespace AutoPublisher
             {
                 sb.AppendLine("[异常] " + ex.Message);
             }
-            return "{\"code\":" + code + ",\"out\":\"" + Esc(sb.ToString()) + "\"}";
+            return "{\"code\":" + code + ",\"streamed\":" + streamed + ",\"out\":\"" + Esc(sb.ToString()) + "\"}";
         }
 
         public string Http(string method, string url, string headerLines, string body, string uploadPath, string contentType)

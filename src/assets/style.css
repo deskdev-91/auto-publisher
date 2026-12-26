@@ -142,6 +142,10 @@ select.mini:focus{border-color:rgba(77,214,193,.5)}
 .ln.err{color:#ffb3b3}
 .ln.warn{color:#ffe0a3}
 .ln.dim{color:#5b6a80}
+.ln.cmd{color:#8ef0c6;text-shadow:0 0 10px rgba(77,214,193,.28)}
+.ln.term .body{white-space:pre-wrap}
+.ln .caret{display:inline-block;width:.58em;height:1.02em;margin-left:2px;border-radius:1px;background:var(--accent);box-shadow:0 0 9px rgba(77,214,193,.85);vertical-align:-.14em;animation:caretBlink 1s steps(1) infinite}
+@keyframes caretBlink{0%,49%{opacity:1}50%,100%{opacity:0}}
 .log-empty{color:var(--tx3);padding:22px 4px;font-family:inherit;font-size:12px}
 
 /* ---------- 弹窗 ---------- */
