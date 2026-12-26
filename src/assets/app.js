@@ -234,6 +234,8 @@ async function loadConfig() {
     // 上次没跑完就退出（关程序/重启）时状态会停在 run，启动时一律归位，
     // 否则这一项会被当成"还在跑"永久跳过检查
     if (p.status === 'run') p.status = 'idle';
+    // 「处理完成」只在跑完那 10 秒里留着，重启后统一落回「无改动」
+    if (p.status === 'ok') { p.status = 'clean'; p.lastRun = String(p.lastRun || '').replace('处理完成', '无改动'); }
     p.status = p.status || 'idle';
     p.log = [];
   }
