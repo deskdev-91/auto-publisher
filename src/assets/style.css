@@ -332,6 +332,8 @@ body::before{
 
 /* 计数变化弹一下 */
 #sum.bump,#sum2.bump{display:inline-block;animation:bump .44s var(--ease-back)}
+/* 按 F12 触发一键发布时按钮弹一下 */
+.tb-btn.bump{animation:bump .44s var(--ease-back)}
 
 /* 倒计时：快到点时提醒 */
 #countdown{transition:color .3s var(--ease)}

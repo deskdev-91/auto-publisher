@@ -621,6 +621,13 @@ function bind() {
   $('mask-proj').addEventListener('mousedown', (e) => { if (e.target === $('mask-proj')) closeMask('mask-proj'); });
   $('mask-set').addEventListener('mousedown', (e) => { if (e.target === $('mask-set')) closeMask('mask-set'); });
   document.addEventListener('keydown', (e) => {
+    if (e.key === 'F12') {
+      // F12 = 一键发布（顺便挡掉 WebView 默认的开发者工具）
+      e.preventDefault();
+      retrigger($('btn-run-all'), 'bump');
+      runAll(true, true);
+      return;
+    }
     if (e.key !== 'Escape') return;
     if ($('mask-proj').classList.contains('on')) closeMask('mask-proj');
     else if ($('mask-set').classList.contains('on')) closeMask('mask-set');
