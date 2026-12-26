@@ -451,6 +451,15 @@ async function runProject(p, opts = {}) {
   const failLine = lines.find((l) => l.includes('[FAIL]'));
   const skipLine = lines.find((l) => l.includes('[SKIP]'));
   const doneLine = lines.find((l) => l.includes('[DONE]'));
+
+  // 只有真的上传的那轮才留着代码行；只是检查、没改动的轮次把命令和 [CMD] 抹掉
+  if (res.code === 0 && skipLine && !doneLine) {
+    const before = state.log.length;
+    state.log = state.log.filter(
+      (e) => !(e.pid === p.id && (/^命令：/.test(String(e.text)) || String(e.text).includes('[CMD]')))
+    );
+    if (state.log.length !== before && p.id === state.currentId) renderLog();
+  }
   if (res.code === 0 && doneLine) {
     p.status = 'ok';
     p.lastRun = hhmmss() + ' 已处理';
