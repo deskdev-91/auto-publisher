@@ -157,8 +157,7 @@ function termQueue(entry) {
   const empty = box.querySelector('.log-empty');
   if (empty) empty.remove();
   term.queue.push({ entry, node: termLineDom(entry), shown: 0 });
-  // 引擎吐得太快时不要越落越远：积压超过 8 行就直接补齐
-  if (term.queue.length > 8) term.queue.forEach((q) => { q.shown = q.entry.text.length; });
+  // 积压太多时提速（而不是一次性补齐），保住「一行行流动」的观感
   termPump();
 }
 
@@ -176,13 +175,15 @@ function termPump() {
       cur.body = cur.node.querySelector('.body');
     }
     const full = cur.entry.text;
-    const per = Math.max(3, Math.ceil(full.length / 12));
+    const backlog = term.queue.length;
+    const boost = backlog > 10 ? 5 : backlog > 5 ? 2.4 : 1;
+    const per = Math.max(2, Math.ceil((full.length / 16) * boost));
     cur.shown = Math.min(full.length, cur.shown + per);
     cur.body.textContent = full.slice(0, cur.shown);
     if (cur.shown < full.length) {
       term.host = cur.body.parentNode;
       const c = termCaret();
-      if (c.nextSibling !== cur.body.nextSibling || c.previousSibling !== cur.body) cur.body.parentNode.insertBefore(c, cur.body.nextSibling);
+      if (c.previousSibling !== cur.body) cur.body.parentNode.insertBefore(c, cur.body.nextSibling);
     } else {
       if (term.caret && term.caret.parentNode) term.caret.remove();
       term.queue.shift();
