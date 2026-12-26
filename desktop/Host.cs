@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -76,6 +76,18 @@ namespace AutoPublisher
         [System.Runtime.InteropServices.DllImport("user32.dll")]
         private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
 
+        /* 全局热键：F12 = 一键发布（窗口在后台或托盘里也有效） */
+        private const int WM_HOTKEY = 0x0312;
+        private const int HOTKEY_ID = 0x9A12;
+        private const int VK_F12 = 0x7B;
+        private const uint MOD_NOREPEAT = 0x4000;
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+        private bool hotkeyOn;
+        private string hotkeyName = "";
+
         public MainForm()
         {
             assetsDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "app");
@@ -122,6 +134,11 @@ namespace AutoPublisher
         /* 无边框窗口自己处理边缘拖拽缩放 */
         protected override void WndProc(ref Message m)
         {
+            if (m.Msg == WM_HOTKEY && m.WParam.ToInt32() == HOTKEY_ID)
+            {
+                PublishNow();
+                return;
+            }
             if (m.Msg == WM_NCHITTEST)
             {
                 base.WndProc(ref m);
@@ -205,8 +222,23 @@ namespace AutoPublisher
                 core.SetVirtualHostNameToFolderMapping("autopub.app", assetsDir, CoreWebView2HostResourceAccessKind.Allow);
                 core.NavigationCompleted += delegate(object s3, CoreWebView2NavigationCompletedEventArgs e3)
                 {
-                    if (e3.IsSuccess) { Execute("window.onReady && window.onReady()"); tick.Start(); }
+                    if (e3.IsSuccess)
+                    {
+                        Execute("window.onReady && window.onReady()");
+                        tick.Start();
+                        Execute("window.onHotkeyReady && window.onHotkeyReady(" + (hotkeyOn ? "true" : "false") + ",\"" + hotkeyName + "\")");
+                    }
                 };
+                // F12 常被别的程序独占，按组合逐个试，用第一个能注册上的
+                string[] hkNames = { "F12", "Ctrl+F12", "Ctrl+Alt+F12", "Ctrl+Shift+F12" };
+                uint[] hkMods = { 0u, 0x0002u, 0x0003u, 0x0006u };
+                hotkeyOn = false;
+                for (int hi = 0; hi < hkNames.Length; hi++)
+                {
+                    bool ok = false;
+                    try { ok = RegisterHotKey(Handle, HOTKEY_ID, hkMods[hi] | MOD_NOREPEAT, VK_F12); } catch { }
+                    if (ok) { hotkeyOn = true; hotkeyName = hkNames[hi]; break; }
+                }
                 core.Navigate("https://autopub.app/index.html");
             }
             catch (Exception ex)
@@ -254,9 +286,14 @@ namespace AutoPublisher
             Activate();
         }
 
-        internal void MinimizeToTray()
+        /* F12 被按下（不管当前前台是谁）：通知页面立刻一键发布 */
+        private void PublishNow()
         {
-            Hide();
+            Execute("window.doPublish && window.doPublish()");
+        }
+
+        internal void MinimizeToTray()
+        {            Hide();
             ShowInTaskbar = false;
             try
             {
@@ -286,6 +323,7 @@ namespace AutoPublisher
 
         internal void QuitApp()
         {
+            try { if (hotkeyOn) { UnregisterHotKey(Handle, HOTKEY_ID); hotkeyOn = false; } } catch { }
             try { tick.Stop(); } catch { }
             try { tray.Visible = false; tray.Dispose(); } catch { }
             Application.Exit();

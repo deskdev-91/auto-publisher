@@ -1,4 +1,4 @@
-const pub = window.chrome.webview ? window.chrome.webview.hostObjects.pub : null;
+﻿const pub = window.chrome.webview ? window.chrome.webview.hostObjects.pub : null;
 
 const $ = (id) => document.getElementById(id);
 
@@ -292,7 +292,7 @@ function flashProject(id) {
 }
 
 /* ---------------- 渲染 ---------------- */
-const STATUS_TEXT = { idle: '空闲', clean: '没有改动', ok: '已上传', warn: '等待中', err: '出错', run: '运行中' };
+const STATUS_TEXT = { idle: '空闲', clean: '没有改动', ok: '已上传', warn: '等待中', err: '可能还没改完', run: '运行中' };
 
 const seenProjects = new Set();
 let lastSum = null;
@@ -325,7 +325,7 @@ function renderList() {
   }
   lastSum = state.projects.length;
   const bad = state.projects.filter((p) => p.status === 'err').length;
-  const badTxt = bad ? bad + ' 个出错' : '';
+  const badTxt = bad ? bad + ' 个可能还没改完' : '';
   if ($('sum2').textContent !== badTxt) {
     $('sum2').textContent = badTxt;
     if (bad) retrigger($('sum2'), 'bump');
@@ -469,8 +469,8 @@ async function runProject(p, opts = {}) {
     p.lastRun = hhmmss() + ' 完成';
   } else {
     p.status = 'err';
-    p.lastRun = hhmmss() + ' 出错';
-    pushLog(p.id, '出错：' + (failLine || '退出码 ' + res.code), 'err');
+    p.lastRun = hhmmss() + ' 可能还没改完';
+    pushLog(p.id, '可能还没改完：' + (failLine || '退出码 ' + res.code), 'err');
     await pub.Notify(p.name + ' 自检没过', (failLine || '见程序内日志').slice(0, 220));
   }
   renderList(); if (p.id === state.currentId) renderDetail();
@@ -557,6 +557,13 @@ function bind() {
     if (e.button === 0) window.chrome.webview.postMessage('drag');
   });
   $('btn-run-all').onclick = () => runAll(true, true);
+  // 全局热键（宿主注册的 F12）：窗口在后台/托盘里也能一键发布
+  window.doPublish = () => runAll(true, true);
+  window.onHotkeyReady = (ok, name) => {
+    pushLog(null, ok
+      ? '全局热键 ' + (name || 'F12') + ' 已注册：窗口在后台、收进托盘也能一键发布'
+      : '全局热键没注册上（F12 已被别的程序占用），窗口在前台时按 F12 仍然可用', ok ? 'ok' : 'warn');
+  };
   $('btn-detect').onclick = () => autoDetect({});
   $('d-enable').onclick = async () => {
     const p = cur();
@@ -621,6 +628,13 @@ function bind() {
   $('mask-proj').addEventListener('mousedown', (e) => { if (e.target === $('mask-proj')) closeMask('mask-proj'); });
   $('mask-set').addEventListener('mousedown', (e) => { if (e.target === $('mask-set')) closeMask('mask-set'); });
   document.addEventListener('keydown', (e) => {
+    if (e.key === 'F1') {
+      // F1 = 一键检测（扫本机已写的 App，只入列不上传）
+      e.preventDefault();
+      retrigger($('btn-detect'), 'bump');
+      autoDetect({});
+      return;
+    }
     if (e.key === 'F12') {
       // F12 = 一键发布（顺便挡掉 WebView 默认的开发者工具）
       e.preventDefault();
