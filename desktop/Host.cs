@@ -79,7 +79,9 @@ namespace AutoPublisher
         /* 全局热键：F12 = 一键发布（窗口在后台或托盘里也有效） */
         private const int WM_HOTKEY = 0x0312;
         private const int HOTKEY_ID = 0x9A12;
+        private const int HOTKEY_ID_DETECT = 0x9A13;
         private const int VK_F2 = 0x71;
+        private const int VK_F1 = 0x70;
         private const uint MOD_NOREPEAT = 0x4000;
         [System.Runtime.InteropServices.DllImport("user32.dll")]
         private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
@@ -87,6 +89,8 @@ namespace AutoPublisher
         private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
         private bool hotkeyOn;
         private string hotkeyName = "";
+        private bool hkDetectOn;
+        private string hkDetectName = "";
 
         public MainForm()
         {
@@ -137,6 +141,11 @@ namespace AutoPublisher
             if (m.Msg == WM_HOTKEY && m.WParam.ToInt32() == HOTKEY_ID)
             {
                 PublishNow();
+                return;
+            }
+            if (m.Msg == WM_HOTKEY && m.WParam.ToInt32() == HOTKEY_ID_DETECT)
+            {
+                DetectNow();
                 return;
             }
             if (m.Msg == WM_NCHITTEST)
@@ -227,9 +236,10 @@ namespace AutoPublisher
                         Execute("window.onReady && window.onReady()");
                         tick.Start();
                         Execute("window.onHotkeyReady && window.onHotkeyReady(" + (hotkeyOn ? "true" : "false") + ",\"" + hotkeyName + "\")");
+                        Execute("window.onDetectHotkeyReady && window.onDetectHotkeyReady(" + (hkDetectOn ? "true" : "false") + ",\"" + hkDetectName + "\")");
                     }
                 };
-                // F12 常被别的程序独占，按组合逐个试，用第一个能注册上的
+                // 裸功能键常被别的程序独占，按组合逐个试，用第一个能注册上的
                 string[] hkNames = { "F2", "Ctrl+F2", "Alt+F2", "Ctrl+Alt+F2" };
                 uint[] hkMods = { 0u, 0x0002u, 0x0003u, 0x0006u };
                 hotkeyOn = false;
@@ -238,6 +248,15 @@ namespace AutoPublisher
                     bool ok = false;
                     try { ok = RegisterHotKey(Handle, HOTKEY_ID, hkMods[hi] | MOD_NOREPEAT, VK_F2); } catch { }
                     if (ok) { hotkeyOn = true; hotkeyName = hkNames[hi]; break; }
+                }
+                // F1 = 一键检测（同样按组合降级）
+                string[] hdNames = { "F1", "Ctrl+F1", "Alt+F1", "Ctrl+Alt+F1" };
+                hkDetectOn = false;
+                for (int hi = 0; hi < hdNames.Length; hi++)
+                {
+                    bool ok = false;
+                    try { ok = RegisterHotKey(Handle, HOTKEY_ID_DETECT, hkMods[hi] | MOD_NOREPEAT, VK_F1); } catch { }
+                    if (ok) { hkDetectOn = true; hkDetectName = hdNames[hi]; break; }
                 }
                 core.Navigate("https://autopub.app/index.html");
             }
@@ -297,10 +316,16 @@ namespace AutoPublisher
             Activate();
         }
 
-        /* F12 被按下（不管当前前台是谁）：通知页面立刻一键发布 */
+        /* F2 被按下（不管当前前台是谁）：通知页面立刻一键发布 */
         private void PublishNow()
         {
             Execute("window.doPublish && window.doPublish()");
+        }
+
+        /* F1 被按下：通知页面立刻一键检测 */
+        private void DetectNow()
+        {
+            Execute("window.doDetect && window.doDetect()");
         }
 
         internal void MinimizeToTray()
@@ -335,6 +360,7 @@ namespace AutoPublisher
         internal void QuitApp()
         {
             try { if (hotkeyOn) { UnregisterHotKey(Handle, HOTKEY_ID); hotkeyOn = false; } } catch { }
+            try { if (hkDetectOn) { UnregisterHotKey(Handle, HOTKEY_ID_DETECT); hkDetectOn = false; } } catch { }
             try { tick.Stop(); } catch { }
             try { tray.Visible = false; tray.Dispose(); } catch { }
             Application.Exit();
