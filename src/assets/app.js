@@ -95,24 +95,6 @@ function flashItem(id) {
   setTimeout(() => el.classList.remove('flash'), 960);
 }
 
-/* 按钮点击水波纹 */
-const RIPPLE_SEL = '.btn,.tb-btn,.presets button,.field .pick,.side-head .add';
-document.addEventListener('pointerdown', (e) => {
-  if (REDUCE) return;
-  const el = e.target.closest ? e.target.closest(RIPPLE_SEL) : null;
-  if (!el) return;
-  const r = el.getBoundingClientRect();
-  const size = Math.max(r.width, r.height) * 1.1;
-  const s = document.createElement('span');
-  s.className = 'ripple';
-  s.style.width = s.style.height = size + 'px';
-  s.style.left = (e.clientX - r.left - size / 2) + 'px';
-  s.style.top = (e.clientY - r.top - size / 2) + 'px';
-  el.appendChild(s);
-  setTimeout(() => s.remove(), 640);
-});
-
-
 /* ---------------- 日志 ---------------- */
 /* 终端实时流：引擎跑到哪，代码就打到哪，像黑客终端一样一行行敲出来 */
 const term = { tag: null, pid: null, seen: 0, queue: [], raf: 0, caret: null, idleTimer: 0 };
@@ -310,7 +292,8 @@ function setDetectBusy(on) {
   const btn = $('btn-detect');
   if (!btn) return;
   btn.classList.toggle('busy', on);
-  btn.textContent = on ? '检测中…' : '自动检测';
+  const label = btn.querySelector('.btn-label');
+  if (label) label.textContent = on ? '检测中…' : '自动检测';
   btn.disabled = on;
 }
 
@@ -508,7 +491,7 @@ function renderList() {
     el.dataset.id = p.id;
     const mode = p.mode === 'script' ? '脚本' : p.mode === 'release' ? '发版' : '推送';
     el.innerHTML = `
-      <span class="sdot ${p.status === 'run' ? 'run' : p.status === 'err' ? 'err' : p.status === 'ok' ? 'ok' : p.status === 'warn' || p.status === 'clean' ? 'warn' : ''}"></span>
+      <span class="sdot ${p.status === 'run' ? 'run' : p.status === 'err' ? 'err' : p.status === 'ok' ? 'ok' : p.status === 'warn' ? 'warn' : 'idle'}"></span>
       <span class="meta"><span class="nm">${esc(p.name)}</span><span class="sub">${paused ? '已暂停 · ' : ''}${esc(mode)} · ${esc(p.lastRun || '还没跑过')}</span></span>`;
     if (!seenProjects.has(p.id)) {
       seenProjects.add(p.id);
@@ -557,7 +540,7 @@ function renderDetail() {
   $('d-name').textContent = p.name;
   $('d-path').textContent = p.path;
   const pill = $('d-pill');
-  pill.className = 'pill ' + ({ run: 'run', ok: 'ok', err: 'err', warn: 'warn', clean: 'warn', idle: 'idle' }[p.status] || '');
+  pill.className = 'pill ' + ({ run: 'run', ok: 'ok', err: 'err', warn: 'warn', clean: 'idle', idle: 'idle' }[p.status] || 'idle');
   const txt = STATUS_TEXT[p.status] || '空闲';
   pill.textContent = txt;
   if (!swapped && lastPillText && lastPillText !== txt) retrigger(pill, 'pop');
@@ -699,12 +682,15 @@ let activeRun = 0;
 function runQueueStart() {
   activeRun++;
   if (activeRun === 1) { liveFails = []; liveLast = ''; }
-  $('btn-run-all').textContent = '发布中…'; syncRunBar();
+  const runLabel = $('btn-run-all').querySelector('.btn-label');
+  if (runLabel) runLabel.textContent = '发布中…';
+  syncRunBar();
 }
 function runQueueEnd() {
   activeRun = Math.max(0, activeRun - 1);
   if (!activeRun) {
-    $('btn-run-all').textContent = '一键发布';
+    const runLabel = $('btn-run-all').querySelector('.btn-label');
+    if (runLabel) runLabel.textContent = '一键发布';
     liveState = 'done';
     liveText = liveFails.length
       ? (liveFails.length + ' 个没改完')

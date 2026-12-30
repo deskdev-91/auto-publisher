@@ -3,8 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
 <title>自动发布器</title>
-<link rel="stylesheet" href="./assets/style.css">
+<link rel="stylesheet" href="./assets/style.css?v=9">
 </head>
 <body>
   <div class="titlebar" id="titlebar">
@@ -12,13 +13,26 @@
     <div class="tb-spacer"></div>
     <div class="tb-item" id="countdown">下次检查：--</div>
     <button class="tb-btn mini" id="btn-interval" title="点这里调检查间隔">每 5 分钟</button>
-    <button class="tb-btn primary" id="btn-run-all" title="立刻把改动全部传上去：不等定时、不等安静期（窗口内按 F1，窗口在后台/托盘里也能按 F1）">一键发布</button>
-    <button class="tb-btn" id="btn-detect" title="扫描本机已写的 App（F2；窗口在后台/托盘里也能按）">自动检测</button>
-    <button class="tb-btn" id="btn-settings">设置</button>
+    <button class="tb-btn primary" id="btn-run-all" title="立刻把改动全部传上去：不等定时、不等安静期（窗口内按 F1，窗口在后台/托盘里也能按 F1）">
+      <span class="btn-label">一键发布</span><kbd class="kbd">F1</kbd>
+    </button>
+    <button class="tb-btn" id="btn-detect" title="扫描本机已写的 App（F2；窗口在后台/托盘里也能按）">
+      <span class="btn-label">自动检测</span><kbd class="kbd">F2</kbd>
+    </button>
+    <button class="tb-btn" id="btn-settings" title="设置">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h10M18 8h2M4 16h4M12 16h8"/><circle cx="16" cy="8" r="2.2"/><circle cx="10" cy="16" r="2.2"/></svg>
+      设置
+    </button>
     <div class="winbtns">
-      <button class="winbtn" id="win-min" title="最小化到托盘">—</button>
-      <button class="winbtn" id="win-max" title="最大化">▢</button>
-      <button class="winbtn close" id="win-close" title="退出">✕</button>
+      <button class="winbtn" id="win-min" title="最小化到托盘">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 12h14"/></svg>
+      </button>
+      <button class="winbtn" id="win-max" title="最大化">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
+      </button>
+      <button class="winbtn close" id="win-close" title="退出">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
     </div>
   </div>
   <div class="runbar" id="runbar"></div>
@@ -27,7 +41,9 @@
     <aside class="sidebar">
       <div class="side-head">
         <h2>项目</h2>
-        <button class="add" id="btn-add" title="添加项目">＋</button>
+        <button class="add" id="btn-add" title="添加项目">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
       </div>
       <div class="plist" id="plist"></div>
       <div class="side-foot">
@@ -49,7 +65,7 @@
         </div>
       </div>
 
-      <div id="detail" style="display:none;flex:1;display:none;flex-direction:column;min-height:0">
+      <div id="detail" style="display:none;flex:1;flex-direction:column;min-height:0">
         <div class="detail">
           <div class="card">
             <div class="dhead">
@@ -66,20 +82,38 @@
               <div><div class="k">GitHub 仓库</div><div class="v mono" id="d-gh">—</div></div>
             </div>
             <div class="actions">
-              <button class="btn primary" id="d-run">立即检查这个项目</button>
-              <button class="btn" id="d-enable">暂停</button>
-              <button class="btn" id="d-open">打开文件夹</button>
-              <button class="btn" id="d-edit">编辑</button>
-              <button class="btn danger" id="d-del">删除</button>
+              <button class="btn primary" id="d-run">
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.53.85l10.2-6.5a1 1 0 0 0 0-1.7L9.53 4.65A1 1 0 0 0 8 5.5z"/></svg>
+                立即检查这个项目
+              </button>
+              <button class="btn" id="d-enable">
+                <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+                暂停
+              </button>
+              <button class="btn" id="d-open">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+                打开文件夹
+              </button>
+              <button class="btn" id="d-edit">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>
+                编辑
+              </button>
+              <button class="btn danger" id="d-del">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m2 0v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V7"/></svg>
+                删除
+              </button>
             </div>
           </div>
         </div>
         <div class="logwrap">
           <div class="logcard">
             <div class="loghead">
-              <span>运行日志</span>
+              <span class="log-title">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8l4 4-4 4M12 16h5"/></svg>
+                运行日志
+              </span>
               <span class="spacer"></span>
-              <button class="btn" id="btn-clear" style="height:24px;padding:0 10px;font-size:11.5px">清空</button>
+              <button class="btn btn-mini" id="btn-clear">清空</button>
             </div>
             <div class="logbody" id="log"></div>
           </div>
@@ -160,9 +194,9 @@
         <div class="switch" id="s-detect"><span class="track"><i></i></span><span>启动时扫一遍，发现新的 git 项目自动加进列表（默认暂停）</span></div>
         <div class="tip" id="s-roots-tip">扫描范围：桌面、文档、豆包 chats、D 盘</div>
       </div>
-      <div class="field"><label>新 App 自动建仓库（AI 写的 App 一个都不漏）</label>
+      <div class="field"><label>新 App 自动建仓库</label>
         <div class="switch" id="s-autorepo"><span class="track"><i></i></span><span>发现还没建仓库的 App，自己 git init + 建 GitHub 公开仓库 + 推送，然后发首版</span></div>
-        <div class="tip">清掉这件事上的手工活：源码目录有 build.ps1（C#/PowerShell 自写 App）就会被认出来并自动接管。</div>
+        <div class="tip">源码目录里有 build.ps1（C#/PowerShell 自写 App）时会被识别并自动接管。</div>
       </div>
       <div class="modal-foot">
         <button class="btn" id="set-close">关闭</button>
@@ -171,6 +205,6 @@
   </div>
 
   <div class="toast" id="toast"></div>
-  <script type="module" src="./assets/app.js?v=7"></script>
+  <script type="module" src="./assets/app.js?v=9"></script>
 </body>
 </html>

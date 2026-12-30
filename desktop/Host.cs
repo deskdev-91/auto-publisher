@@ -20,10 +20,15 @@ namespace AutoPublisher
         internal static string BaseDir { get { return AppDomain.CurrentDomain.BaseDirectory; } }
         internal static string DataDir { get { return Path.Combine(BaseDir, "data"); } }
 
-        [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Auto)]
-        private static extern IntPtr FindWindow(string cls, string title);
         [System.Runtime.InteropServices.DllImport("user32.dll")]
         private static extern bool PostMessage(IntPtr hWnd, int msg, IntPtr w, IntPtr l);
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+        [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+        private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
 
         /* 已经有实例在跑时，只把它叫到前面，不再开第二份（灵动岛点击联动、托盘重复点都会走到这里） */
         internal const int WM_SHOWME = 0x8001;
@@ -31,9 +36,30 @@ namespace AutoPublisher
         {
             try
             {
-                IntPtr exist = FindWindow(null, "自动发布器");
-                if (exist == IntPtr.Zero) return false;
-                PostMessage(exist, WM_SHOWME, IntPtr.Zero, IntPtr.Zero);
+                // 不能只按标题找：资源管理器打开 D:\自动发布器 时，其 TabProxyWindow
+                // 标题也叫“自动发布器”。必须同时确认窗口属于本程序进程。
+                IntPtr found = IntPtr.Zero;
+                EnumWindows((h, l) =>
+                {
+                    StringBuilder sb = new StringBuilder(256);
+                    GetWindowText(h, sb, 256);
+                    if (sb.ToString() != "自动发布器") return true;
+                    uint pid;
+                    GetWindowThreadProcessId(h, out pid);
+                    try
+                    {
+                        Process p = Process.GetProcessById((int)pid);
+                        if (string.Equals(p.ProcessName, "AutoPublisher", StringComparison.OrdinalIgnoreCase))
+                        {
+                            found = h;
+                            return false;
+                        }
+                    }
+                    catch { }
+                    return true;
+                }, IntPtr.Zero);
+                if (found == IntPtr.Zero) return false;
+                PostMessage(found, WM_SHOWME, IntPtr.Zero, IntPtr.Zero);
                 return true;
             }
             catch { return false; }
