@@ -20,6 +20,25 @@ namespace AutoPublisher
         internal static string BaseDir { get { return AppDomain.CurrentDomain.BaseDirectory; } }
         internal static string DataDir { get { return Path.Combine(BaseDir, "data"); } }
 
+        [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Auto)]
+        private static extern IntPtr FindWindow(string cls, string title);
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool PostMessage(IntPtr hWnd, int msg, IntPtr w, IntPtr l);
+
+        /* 已经有实例在跑时，只把它叫到前面，不再开第二份（灵动岛点击联动、托盘重复点都会走到这里） */
+        internal const int WM_SHOWME = 0x8001;
+        internal static bool ActivateExisting()
+        {
+            try
+            {
+                IntPtr exist = FindWindow(null, "自动发布器");
+                if (exist == IntPtr.Zero) return false;
+                PostMessage(exist, WM_SHOWME, IntPtr.Zero, IntPtr.Zero);
+                return true;
+            }
+            catch { return false; }
+        }
+
         internal static void Log(string text)
         {
             try
@@ -41,6 +60,7 @@ namespace AutoPublisher
             {
                 Log("THREAD: " + (e.Exception == null ? "null" : e.Exception.ToString()));
             };
+            if (ActivateExisting()) return;
             try
             {
                 Directory.CreateDirectory(DataDir);
@@ -138,6 +158,7 @@ namespace AutoPublisher
         /* 无边框窗口自己处理边缘拖拽缩放 */
         protected override void WndProc(ref Message m)
         {
+            if (m.Msg == Program.WM_SHOWME) { ShowFromTray(); return; }
             if (m.Msg == WM_HOTKEY && m.WParam.ToInt32() == HOTKEY_ID)
             {
                 PublishNow();

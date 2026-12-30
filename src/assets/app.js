@@ -14,6 +14,34 @@ const state = {
   cfgPath: ''
 };
 
+/* ---------------- 灵动岛联动：把实时发布进度写进 data\live.json ---------------- */
+let liveState = 'idle';
+let liveText = '待命';
+let liveVersion = '';
+let liveDoneAt = 0;
+
+function livePayload(current) {
+  const list = state.projects.filter((p) => p.enabled !== false);
+  const done = list.filter((p) => p.status === 'ok' || p.status === 'clean' || p.status === 'err').length;
+  return {
+    state: liveState,
+    done: done,
+    total: list.length,
+    current: current || '',
+    text: liveText,
+    version: liveVersion,
+    ts: Date.now()
+  };
+}
+
+async function pushLive(current) {
+  try {
+    if (!pub) return;
+    const dir = await pub.DataDir();
+    await pub.WriteText(dir + '\\live.json', JSON.stringify(livePayload(current)));
+  } catch (e) { }
+}
+
 /* ---------------- 基础工具 ---------------- */
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -580,6 +608,9 @@ async function runProject(p, opts = {}) {
   p.status = 'run';
   renderList(); if (p.id === state.currentId) renderDetail();
 
+  liveState = 'run'; liveText = '发布中';
+  pushLive(p.name);
+
   pushLog(p.id, `开始检查 · ${p.mode === 'script' ? '项目脚本' : p.mode === 'release' ? '推送 + 发版' : '只推送'}`);
   runQueueStart();
 
@@ -622,6 +653,8 @@ async function runProject(p, opts = {}) {
   const failLine = lines.find((l) => l.includes('[FAIL]'));
   const skipLine = lines.find((l) => l.includes('[SKIP]'));
   const doneLine = lines.find((l) => l.includes('[DONE]'));
+  const verLine = String(res.out || '').match(/\[DONE\]\s*(v[\d.]+)/);
+  if (verLine) liveVersion = verLine[1];
 
 
   if (res.code === 0 && doneLine) {
@@ -651,6 +684,7 @@ async function runProject(p, opts = {}) {
   renderList(); if (p.id === state.currentId) renderDetail();
   persist();
   flashItem(p.id);
+  pushLive('');
 }
 
 /* 串行队列：同一时间只跑一个项目，避免抢 git 锁 */
@@ -658,7 +692,18 @@ let activeRun = 0;
 function runQueueStart() { activeRun++; $('btn-run-all').textContent = '发布中…'; syncRunBar(); }
 function runQueueEnd() {
   activeRun = Math.max(0, activeRun - 1);
-  if (!activeRun) $('btn-run-all').textContent = '一键发布';
+  if (!activeRun) {
+    $('btn-run-all').textContent = '一键发布';
+    liveState = 'done';
+    liveText = liveVersion ? ('已发布 ' + liveVersion) : '本轮完成 · 无新版本';
+    liveDoneAt = Date.now();
+    pushLive('');
+    setTimeout(() => {
+      if (activeRun || Date.now() - liveDoneAt < 55000) return;
+      liveState = 'idle'; liveText = '待命';
+      pushLive('');
+    }, 60000);
+  }
   syncRunBar();
 }
 function syncRunBar() {
@@ -707,6 +752,7 @@ window.onReady = async function () {
   await loadConfig();
   renderList(); renderDetail(); renderLog();
   pushLog(null, '启动完成 · 每 ' + fmtInterval(state.settings.interval || 5) + '检查一次', 'ok');
+  liveState = 'idle'; liveText = '待命'; pushLive('');
   if (state.settings.autoDetect !== false) {
     setTimeout(() => { autoDetect({ silent: true }); }, 600);
   }
