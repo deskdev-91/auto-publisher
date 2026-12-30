@@ -746,18 +746,18 @@ function bind() {
     if (e.button === 0) window.chrome.webview.postMessage('drag');
   });
   $('btn-run-all').onclick = () => runAll(true, true);
-  // 全局热键（宿主注册的 F2 = 一键发布、F1 = 一键检测）：窗口在后台/托盘里也能用
+  // 全局热键（宿主注册的 F1 = 一键发布、F2 = 一键检测）：窗口在后台/托盘里也能用
   window.doPublish = () => runAll(true, true);
   window.doDetect = () => { retrigger($('btn-detect'), 'bump'); autoDetect({}); };
   window.onHotkeyReady = (ok, name) => {
     pushLog(null, ok
-      ? '全局热键 ' + (name || 'F2') + ' 已注册：窗口在后台、收进托盘也能一键发布'
-      : '全局热键没注册上（F2 已被别的程序占用），窗口在前台时按 F2 仍然可用', ok ? 'ok' : 'warn');
+      ? '全局热键 ' + (name || 'F1') + ' 已注册：窗口在后台、收进托盘也能一键发布'
+      : '全局热键没注册上（F1 已被别的程序占用），窗口在前台时按 F1 仍然可用', ok ? 'ok' : 'warn');
   };
   window.onDetectHotkeyReady = (ok, name) => {
     pushLog(null, ok
-      ? '全局热键 ' + (name || 'F1') + ' 已注册：窗口在后台、收进托盘也能一键检测'
-      : '全局热键没注册上（F1 已被别的程序占用），窗口在前台时按 F1 仍然可用', ok ? 'ok' : 'warn');
+      ? '全局热键 ' + (name || 'F2') + ' 已注册：窗口在后台、收进托盘也能一键检测'
+      : '全局热键没注册上（F2 已被别的程序占用），窗口在前台时按 F2 仍然可用', ok ? 'ok' : 'warn');
   };
   $('btn-detect').onclick = () => autoDetect({});
   $('d-enable').onclick = async () => {
@@ -831,17 +831,17 @@ function bind() {
   $('mask-set').addEventListener('mousedown', (e) => { if (e.target === $('mask-set')) closeMask('mask-set'); });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'F1') {
-      // F1 = 一键检测（扫本机已写的 App，只入列不上传）
-      e.preventDefault();
-      retrigger($('btn-detect'), 'bump');
-      autoDetect({});
-      return;
-    }
-    if (e.key === 'F2') {
-      // F2 = 一键发布
+      // F1 = 一键发布
       e.preventDefault();
       retrigger($('btn-run-all'), 'bump');
       runAll(true, true);
+      return;
+    }
+    if (e.key === 'F2') {
+      // F2 = 一键检测（扫本机已写的 App，只入列不上传）
+      e.preventDefault();
+      retrigger($('btn-detect'), 'bump');
+      autoDetect({});
       return;
     }
     if (e.key !== 'Escape') return;
