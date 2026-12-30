@@ -19,6 +19,8 @@ let liveState = 'idle';
 let liveText = '待命';
 let liveVersion = '';
 let liveDoneAt = 0;
+let liveFails = [];   // 这轮「可能还没改完」的项目名
+let liveLast = '';    // 上一个跑完的项目名
 
 function livePayload(current) {
   const list = state.projects.filter((p) => p.enabled !== false);
@@ -30,6 +32,9 @@ function livePayload(current) {
     current: current || '',
     text: liveText,
     version: liveVersion,
+    fail: liveFails.length,
+    failNames: liveFails.join('、'),
+    last: liveLast,
     ts: Date.now()
   };
 }
@@ -679,8 +684,10 @@ async function runProject(p, opts = {}) {
     p.status = 'err';
     p.lastRun = hhmmss() + ' 可能还没改完';
     pushLog(p.id, '可能还没改完：' + (failLine || '退出码 ' + res.code), 'err');
+    if (liveFails.indexOf(p.name) < 0) liveFails.push(p.name);
     await pub.Notify(p.name + ' 自检没过', (failLine || '见程序内日志').slice(0, 220));
   }
+  liveLast = p.name;
   renderList(); if (p.id === state.currentId) renderDetail();
   persist();
   flashItem(p.id);
@@ -689,13 +696,19 @@ async function runProject(p, opts = {}) {
 
 /* 串行队列：同一时间只跑一个项目，避免抢 git 锁 */
 let activeRun = 0;
-function runQueueStart() { activeRun++; $('btn-run-all').textContent = '发布中…'; syncRunBar(); }
+function runQueueStart() {
+  activeRun++;
+  if (activeRun === 1) { liveFails = []; liveLast = ''; }
+  $('btn-run-all').textContent = '发布中…'; syncRunBar();
+}
 function runQueueEnd() {
   activeRun = Math.max(0, activeRun - 1);
   if (!activeRun) {
     $('btn-run-all').textContent = '一键发布';
     liveState = 'done';
-    liveText = liveVersion ? ('已发布 ' + liveVersion) : '本轮完成 · 无新版本';
+    liveText = liveFails.length
+      ? (liveFails.length + ' 个没改完')
+      : (liveVersion ? ('已发布 ' + liveVersion) : '本轮完成 · 无新版本');
     liveDoneAt = Date.now();
     pushLive('');
     setTimeout(() => {
