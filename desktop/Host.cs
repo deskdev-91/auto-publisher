@@ -293,18 +293,38 @@ namespace AutoPublisher
         {
             if (intervalMinutes <= 0) return;
             if (DateTime.Now >= nextDue) RunTick(false);
+            else SendNextInfo();
         }
 
         internal void SetInterval(int minutes)
         {
             intervalMinutes = minutes < 1 ? 1 : minutes;
             nextDue = DateTime.Now.AddMinutes(intervalMinutes);
-            Execute("window.onTickInfo && window.onTickInfo(" + intervalMinutes + ")");
+            SendNextInfo();
+        }
+
+        /* 把「距离下次检查还有多久」同步给页面，让倒计时跟真实排期走 */
+        internal void SendNextInfo()
+        {
+            if (intervalMinutes <= 0) return;
+            double left = (nextDue - DateTime.Now).TotalMinutes;
+            if (left < 0) left = 0;
+            Execute("window.onTickInfo && window.onTickInfo(" +
+                left.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + ")");
         }
 
         internal void RunTick(bool forced)
         {
-            if (intervalMinutes > 0) nextDue = DateTime.Now.AddMinutes(intervalMinutes);
+            /* 定时那一轮：从上一个排期点往后加一个间隔，跳过已经错过的点；
+               手动「立即检查全部 / 一键发布」不重排，倒计时继续按原定时刻走 */
+            if (intervalMinutes > 0 && !forced)
+            {
+                nextDue = nextDue.AddMinutes(intervalMinutes);
+                DateTime now = DateTime.Now;
+                for (int guard = 0; nextDue <= now && guard < 100000; guard++)
+                    nextDue = nextDue.AddMinutes(intervalMinutes);
+            }
+            SendNextInfo();
             Execute("window.onTick && window.onTick(" + (forced ? "true" : "false") + ")");
         }
 
