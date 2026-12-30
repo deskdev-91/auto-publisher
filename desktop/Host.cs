@@ -503,6 +503,7 @@ namespace AutoPublisher
         private static string ScanCore(string roots, int maxDepth)
         {
             var repos = new List<string>();
+            var apps = new List<string>();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             int visited = 0;
             var sw = Stopwatch.StartNew();
@@ -523,7 +524,7 @@ namespace AutoPublisher
                     line = Environment.ExpandEnvironmentVariables(line);
                     if (!Directory.Exists(line)) continue;
                     try { line = Path.GetFullPath(line); } catch { continue; }
-                    WalkRepos(line, 0, depth, repos, seen, ref visited, sw);
+                    WalkRepos(line, 0, depth, repos, apps, seen, ref visited, sw);
                     if (sw.ElapsedMilliseconds > 12000 || visited > 60000) break;
                 }
             }
@@ -535,25 +536,57 @@ namespace AutoPublisher
                 if (i > 0) sb.Append(',');
                 sb.Append("\"").Append(Esc(repos[i])).Append("\"");
             }
+            sb.Append("],\"apps\":[");
+            for (int i = 0; i < apps.Count; i++)
+            {
+                if (i > 0) sb.Append(',');
+                sb.Append("\"").Append(Esc(apps[i])).Append("\"");
+            }
             sb.Append("]}");
             return sb.ToString();
         }
 
-        private static void WalkRepos(string dir, int depth, int maxDepth, List<string> repos, HashSet<string> seen,
-                                      ref int visited, Stopwatch sw)
+        /* 像「自写 App 的源码」但不是 git 仓库的目录：有 build.ps1 / .csproj / .sln */
+        private static bool LooksLikeAppSource(string dir)
+        {
+            try
+            {
+                if (File.Exists(Path.Combine(dir, "build.ps1"))) return true;
+                if (Directory.GetFiles(dir, "*.csproj").Length > 0) return true;
+                if (Directory.GetFiles(dir, "*.sln").Length > 0) return true;
+                // AI 写的小工具常常没 build.ps1，只把 C# 放在根目录或 src\ 下
+                if (Directory.GetFiles(dir, "*.cs").Length > 0) return true;
+                string srcDir = Path.Combine(dir, "src");
+                if (Directory.Exists(srcDir) && Directory.GetFiles(srcDir, "*.cs").Length > 0) return true;
+            }
+            catch { }
+            return false;
+        }
+
+        private static void WalkRepos(string dir, int depth, int maxDepth, List<string> repos, List<string> apps,
+                                      HashSet<string> seen, ref int visited, Stopwatch sw)
         {
             if (visited > 60000 || sw.ElapsedMilliseconds > 12000) return;
             visited++;
+            string full;
+            try { full = Path.GetFullPath(dir).TrimEnd('\\'); }
+            catch { return; }
             try
             {
                 if (Directory.Exists(Path.Combine(dir, ".git")))
                 {
-                    string full = Path.GetFullPath(dir).TrimEnd('\\');
                     if (seen.Add(full)) repos.Add(full);
                     return;
                 }
             }
             catch { }
+
+            // 没有 .git、但一看就是自写 App 的源码目录 —— 记下来，交给界面去自动建仓库
+            if (LooksLikeAppSource(dir))
+            {
+                if (seen.Add(full)) apps.Add(full);
+                return;
+            }
 
             if (depth >= maxDepth) return;
             string[] subs;
@@ -569,7 +602,7 @@ namespace AutoPublisher
                     if ((new DirectoryInfo(sub).Attributes & FileAttributes.ReparsePoint) != 0) continue;
                 }
                 catch { continue; }
-                WalkRepos(sub, depth + 1, maxDepth, repos, seen, ref visited, sw);
+                WalkRepos(sub, depth + 1, maxDepth, repos, apps, seen, ref visited, sw);
             }
         }
 

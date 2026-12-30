@@ -160,6 +160,10 @@
         <div class="switch" id="s-detect"><span class="track"><i></i></span><span>启动时扫一遍，发现新的 git 项目自动加进列表（默认暂停）</span></div>
         <div class="tip" id="s-roots-tip">扫描范围：桌面、文档、豆包 chats、D 盘</div>
       </div>
+      <div class="field"><label>新 App 自动建仓库（AI 写的 App 一个都不漏）</label>
+        <div class="switch" id="s-autorepo"><span class="track"><i></i></span><span>发现还没建仓库的 App，自己 git init + 建 GitHub 公开仓库 + 推送，然后发首版</span></div>
+        <div class="tip">清掉这件事上的手工活：源码目录有 build.ps1（C#/PowerShell 自写 App）就会被认出来并自动接管。</div>
+      </div>
       <div class="modal-foot">
         <button class="btn" id="set-close">关闭</button>
       </div>
@@ -167,6 +171,6 @@
   </div>
 
   <div class="toast" id="toast"></div>
-  <script type="module" src="./assets/app.js?v=3"></script>
+  <script type="module" src="./assets/app.js?v=4"></script>
 </body>
 </html>

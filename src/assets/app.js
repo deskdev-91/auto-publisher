@@ -4,7 +4,7 @@ const $ = (id) => document.getElementById(id);
 
 const state = {
   projects: [],
-  settings: { interval: 5, autoDetect: true, detectRoots: [] },
+  settings: { interval: 5, autoDetect: true, autoRepo: true, detectRoots: [] },
   currentId: null,
   log: [],
   running: false,
@@ -225,7 +225,7 @@ async function loadConfig() {
     try {
       const cfg = JSON.parse(raw);
       state.projects = Array.isArray(cfg.projects) ? cfg.projects : [];
-      state.settings = Object.assign({ interval: 5, autoDetect: true, detectRoots: [] }, cfg.settings || {});
+      state.settings = Object.assign({ interval: 5, autoDetect: true, autoRepo: true, detectRoots: [] }, cfg.settings || {});
     } catch (e) {
       pushLog(null, '配置文件解析失败，已忽略：' + e.message, 'err');
     }
@@ -246,6 +246,7 @@ async function loadConfig() {
   const auto = await pub.GetAutoStart();
   $('s-autostart').classList.toggle('on', !!auto);
   $('s-detect').classList.toggle('on', state.settings.autoDetect !== false);
+  $('s-autorepo').classList.toggle('on', state.settings.autoRepo !== false);
   const roots = detectRoots();
   if ($('s-roots-tip')) $('s-roots-tip').textContent = '扫描范围：' + roots.map((r) => r.split('|')[0].replace('%USERPROFILE%', '用户目录')).join('、');
 }
@@ -332,6 +333,32 @@ async function describeRepo(path) {
   };
 }
 
+/* 自动接管：给「有 build.ps1 但还不是 git 仓库」的新 App 自己建仓库、推送、入列 */
+const ONBOARD_SKIP = ['\\doubao\\chats\\', '\\temp\\', '\\downloads\\', '\\node_modules\\', '\\appdata\\', '\\lively\\', '\\壁纸素材\\'];
+function onboardAllowed(path) {
+  const l = String(path).toLowerCase().replace(/\//g, '\\');
+  return !ONBOARD_SKIP.some((s) => l.indexOf(s) >= 0);
+}
+
+async function onboardProject(path) {
+  const script = state.baseDir + '\\tools\\onboard.ps1';
+  const args = `-NoProfile -ExecutionPolicy Bypass -File ${q(script)} -Path ${q(path)}`;
+  pushLog(null, `发现还没建仓库的 App：${path}`, 'warn');
+  pushLog(null, '命令：powershell.exe ' + args, 'cmd', { type: true });
+  const res = await sh('powershell.exe', args, state.baseDir, 300, '');
+  const lines = String(res.out || '').split(/\r?\n/);
+  for (const line of lines) {
+    const t = line.replace(/\s+$/, '');
+    if (!t) continue;
+    pushLog(null, t, lineCls(t));
+  }
+  const rl = lines.find((l) => l.indexOf('[RESULT]') >= 0);
+  if (!rl) return null;
+  let j = null;
+  try { j = JSON.parse(rl.slice(rl.indexOf('[RESULT]') + 8).trim()); } catch (e) { j = null; }
+  return j && j.ok ? j : null;
+}
+
 async function autoDetect(opts = {}) {
   if (detecting || !pub) return;
   const silent = !!opts.silent;
@@ -346,27 +373,70 @@ async function autoDetect(opts = {}) {
     const key = String(path).toLowerCase().replace(/\\+$/, '');
     if (known.has(key)) continue;
     known.add(key);
+    if (!onboardAllowed(path)) continue;   // 壁纸素材/附件/临时目录里的仓库不收
     fresh.push(await describeRepo(path));
   }
+
+  // 有 build.ps1 却还不是 git 仓库的新 App：自己给它建仓库并入列
+  const freshApps = [];
+  const lowerPaths = state.projects.map((p) => String(p.path || '').toLowerCase().replace(/\//g, '\\').replace(/\\+$/, ''));
+  for (const path of res.apps || []) {
+    const key = String(path).toLowerCase().replace(/\\+$/, '');
+    if (known.has(key)) continue;
+    known.add(key);
+    // 这个目录下面已经有登记过的项目（比如 D:\虚拟实验室 下面有 D:\虚拟实验室\GitHub上传），说明它只是个父目录
+    if (lowerPaths.some((lp) => lp.indexOf(key + '\\') === 0)) {
+      pushLog(null, `自动检测：${path} 是已有项目的上层目录，不重复接入`, 'dim');
+      continue;
+    }
+    if (!onboardAllowed(path)) {
+      pushLog(null, `自动检测：跳过 ${path}（附件/临时目录，不建仓库）`, 'dim');
+      continue;
+    }
+    freshApps.push(path);
+  }
+
+  const onboarded = [];
+  if (state.settings.autoRepo !== false) {
+    for (const path of freshApps.slice(0, 3)) {
+      const j = await onboardProject(path);
+      if (!j) { pushLog(null, '自动建仓库没成功，这个 App 先不动（原因见上面日志）', 'err'); continue; }
+      const short = String(j.repo || '').split('/').pop();
+      const entry = {
+        id: uid(),
+        name: j.name || short,
+        path: j.path || path,
+        mode: 'release',
+        check: '', build: j.build || '', script: '',
+        artifact: j.artifact || '',
+        assetName: (short || 'App') + '-Windows-v{ver}.zip',
+        ghRepo: j.repo || '',
+        enabled: true, detected: true, status: 'idle', lastRun: ''
+      };
+      onboarded.push(entry);
+      pushLog(null, `已自动建仓库并入列「${entry.name}」· ${entry.ghRepo}${entry.build ? '（构建 ' + entry.build + '）' : ''}${entry.artifact ? '（产物 ' + entry.artifact + '）' : ''}`, 'ok');
+    }
+  } else if (freshApps.length) {
+    pushLog(null, `自动检测：${freshApps.length} 个 App 还没建 git 仓库（设置里「自动建仓库」是关的，所以没动它们）`, 'warn');
+  }
+
   detecting = false;
   setDetectBusy(false);
   const secs = ((Date.now() - started) / 1000).toFixed(1);
 
-  if (!fresh.length) {
+  const added = fresh.concat(onboarded);
+  if (!added.length) {
     pushLog(null, `自动检测：扫了 ${res.dirs || 0} 个文件夹（${secs}s），找到 ${(res.repos || []).length} 个 git 项目，没有新的 App`, 'dim');
     if (!silent) toast('没发现新的 App');
     return;
   }
 
-  for (const n of fresh) {
-    n.id = uid();
-    if (n.enabled !== true) n.enabled = false;
-    state.projects.push(n);
-  }
+  for (const n of added) state.projects.push(n);
   if (!state.currentId) state.currentId = (state.projects[0] || {}).id;
   await persist();
   renderList(); renderDetail(); renderLog();
-  fresh.forEach((n, i) => {
+  const glow = added;
+  glow.forEach((n, i) => {
     if (REDUCE) return;
     const el = document.querySelector('.pitem[data-id="' + n.id + '"]');
     if (!el) return;
@@ -377,7 +447,9 @@ async function autoDetect(opts = {}) {
   for (const n of fresh) {
     pushLog(null, `自动检测：发现新 App「${n.name}」${n.detectedVersion ? ' v' + n.detectedVersion : ''}${n.ghRepo ? ' · ' + n.ghRepo : ''}（只加进列表，不上传；要发就点「启用」）`, 'ok');
   }
-  toast(`检测到 ${fresh.length} 个新 App，已加进列表（未上传）`);
+  toast(`检测到 ${added.length} 个新 App${onboarded.length ? '，' + onboarded.length + ' 个已自动建仓库并发第一版' : '（未上传）'}`);
+  // 自动接入的那几个：直接发首版，发完就有 Release 可下载
+  for (const n of onboarded) await runProject(n, { silent: false });
 }
 
 function flashProject(id) {
@@ -724,6 +796,13 @@ function bind() {
     state.settings.autoDetect = on;
     await persist();
     toast(on ? '已开启启动时自动检测' : '已关闭启动时自动检测');
+  };
+  $('s-autorepo').onclick = async () => {
+    const on = !$('s-autorepo').classList.contains('on');
+    $('s-autorepo').classList.toggle('on', on);
+    state.settings.autoRepo = on;
+    await persist();
+    toast(on ? '已开启：发现没建仓库的新 App 自己建仓库并入列' : '已关闭自动建仓库');
   };
 
   $('d-run').onclick = () => { const p = cur(); if (p) runProject(p); };
